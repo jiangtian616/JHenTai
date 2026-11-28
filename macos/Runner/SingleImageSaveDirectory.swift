@@ -68,9 +68,13 @@ final class SingleImageSaveDirectory {
       throw CocoaError(.fileWriteNoPermission)
     }
 
+    let path = directory.path
     do {
       let values = try directory.resourceValues(forKeys: [.isDirectoryKey])
-      guard values.isDirectory == true, FileManager.default.isWritableFile(atPath: directory.path) else {
+      // Creating a file requires both write and search access on the directory.
+      guard values.isDirectory == true,
+            FileManager.default.isWritableFile(atPath: path),
+            FileManager.default.isExecutableFile(atPath: path) else {
         throw CocoaError(.fileWriteNoPermission)
       }
 
@@ -85,7 +89,7 @@ final class SingleImageSaveDirectory {
 
     activeDirectory?.stopAccessingSecurityScopedResource()
     activeDirectory = directory
-    return directory.path
+    return path
   }
 
   private func bookmarkFile(createDirectory: Bool) throws -> URL {
