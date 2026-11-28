@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/consts/eh_consts.dart';
 import 'package:jhentai/src/enum/config_enum.dart';
@@ -14,6 +15,8 @@ import '../utils/toast_util.dart';
 DownloadSetting downloadSetting = DownloadSetting();
 
 class DownloadSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircleBean {
+  static const MethodChannel _macSingleImageSaveDirectory = MethodChannel('jhentai/single_image_save_directory');
+
   late String defaultDownloadPath;
   late RxString downloadPath;
   RxBool downloadOriginalImageByDefault = false.obs;
@@ -44,7 +47,10 @@ class DownloadSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCi
 
     if (!GetPlatform.isIOS) {
       downloadPath.value = map['downloadPath'] ?? downloadPath.value;
-      singleImageSavePath.value = map['singleImageSavePath'] ?? singleImageSavePath.value;
+      // On macOS the app-local bookmark is the source of the writable path.
+      if (!Platform.isMacOS) {
+        singleImageSavePath.value = map['singleImageSavePath'] ?? singleImageSavePath.value;
+      }
     }
     if (map['extraGalleryScanPath'] != null) {
       extraGalleryScanPath.addAll(map['extraGalleryScanPath'].cast<String>());
@@ -77,7 +83,7 @@ class DownloadSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCi
     return jsonEncode({
       'downloadPath': downloadPath.value,
       'extraGalleryScanPath': extraGalleryScanPath.value,
-      'singleImageSavePath': singleImageSavePath.value,
+      if (!Platform.isMacOS) 'singleImageSavePath': singleImageSavePath.value,
       'downloadOriginalImageByDefault': downloadOriginalImageByDefault.value,
       'defaultGalleryGroup': defaultGalleryGroup.value,
       'defaultArchiveGroup': defaultArchiveGroup.value,
@@ -106,6 +112,16 @@ class DownloadSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCi
 
     await _ensureDownloadDirExists();
     await _clearTempDownloadPath();
+    if (Platform.isMacOS) {
+      try {
+        String? restoredPath = await _macSingleImageSaveDirectory.invokeMethod<String>('restore');
+        if (restoredPath != null) {
+          singleImageSavePath.value = restoredPath;
+        }
+      } on Exception catch (e) {
+        log.warning('Restore single image save directory failed', e);
+      }
+    }
   }
 
   @override
@@ -133,6 +149,13 @@ class DownloadSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCi
     log.debug('saveSingleImageSavePath:$singleImageSavePath');
     this.singleImageSavePath.value = singleImageSavePath;
     await saveBeanConfig();
+  }
+
+  Future<void> chooseMacSingleImageSaveDirectory() async {
+    String? selectedPath = await _macSingleImageSaveDirectory.invokeMethod<String>('choose');
+    if (selectedPath != null) {
+      singleImageSavePath.value = selectedPath;
+    }
   }
 
   Future<void> saveDownloadOriginalImageByDefault(bool value) async {
