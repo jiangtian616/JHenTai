@@ -46,6 +46,10 @@ class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
 
   List<Cookie> get cookies => List.unmodifiable(_cookieManager.cookies);
 
+  /// Replaces app startup in tests, so that requests can be captured without a network.
+  @visibleForTesting
+  set dioForTesting(Dio dio) => _dio = dio;
+
   static const String domainFrontingExtraKey = 'JHDF';
 
   @override
