@@ -879,6 +879,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     Response response = await _postWithErrorHandler(
       url,
       data: {'hathdl_xres': resolution},
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
 
     return _parseResponse(response, parser);
