@@ -818,7 +818,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     try {
       await _postWithErrorHandler(
         EHConsts.ELookup,
-        data: {
+        data: FormData.fromMap({
           'sfile': MultipartFile.fromFileSync(
             imagePath,
             filename: imageName,
@@ -827,7 +827,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
           'f_sfile': "File Search",
           'fs_similar': 'on',
           'fs_exp': 'on',
-        },
+        }),
       );
     } on DioException catch (e) {
       if (e.response?.statusCode != 302) {
@@ -866,6 +866,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       url,
       cancelToken: cancelToken,
       data: {'invalidate_sessions': 1},
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
 
     return _parseResponse(response, parser);
@@ -903,6 +904,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       data: {
         'reset_imagelimit': 'Reset Limit',
       },
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
 
     return _parseResponse(response, parser);
