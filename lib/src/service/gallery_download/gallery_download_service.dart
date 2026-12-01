@@ -54,6 +54,7 @@ import '../../pages/download/grid/mixin/grid_download_page_service_mixin.dart';
 import '../../utils/eh_executor.dart';
 import '../../utils/eh_spider_parser.dart';
 import '../../utils/snack_util.dart';
+import '../../utils/uuid_util.dart';
 import '../jh_service.dart';
 import '../path_service.dart';
 import 'download_path_resolver.dart';

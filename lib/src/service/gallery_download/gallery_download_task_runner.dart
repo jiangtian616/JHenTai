@@ -269,27 +269,29 @@ class _GalleryDownloadTaskRunner {
       }
 
       final String downloadUrl = _downloadUrlFor(gallery.toGalleryDownloadedData(), image);
-      String path = DownloadPathResolver.computeImageDownloadAbsolutePath(gallery.toGalleryDownloadedData(), downloadUrl, serialNo);
+      final String downloadPath = DownloadPathResolver.computeImageDownloadAbsolutePath(gallery.toGalleryDownloadedData(), downloadUrl, serialNo);
 
-      await tryLoadFromCacheInsteadDownload(image, downloadUrl, serialNo, path);
+      await tryLoadFromCacheInsteadDownload(image, downloadUrl, serialNo, downloadPath);
       if (image.downloadStatus == DownloadStatus.downloaded) {
         return;
       }
 
-      Response response;
+      // Dio opens the file before it reads the body, even when the stream is empty.
+      final io.File partialFile = io.File(path.join(path.dirname(downloadPath), '.${newUUID()}.part'));
+      final CancelToken cancelToken = galleryDownloadInfo.cancelToken;
+      bool published = false;
       try {
-        response = await retry(
+        final Response response = await retry(
           () => ehRequest.download(
             url: downloadUrl,
-            path: path,
+            path: partialFile.path,
             receiveTimeout: 3 * 60 * 1000,
-            cancelToken: galleryDownloadInfo.cancelToken,
+            cancelToken: cancelToken,
             onReceiveProgress: (int count, int total) => galleryDownloadInfo.speedComputer.updateProgress(count, total, serialNo),
           ),
           maxAttempts: _maxRetryTimes,
 
-          /// 403 is due to broken H@H node, we should re-parse
-          /// If we have not downloaded any bytes, we should re-parse because we might encounter a death H@H node
+          // Re-parse a 403 or a transfer failure before any bytes arrive.
           retryIf: (e) =>
               e is DioException &&
               e.type != DioExceptionType.cancel &&
@@ -300,6 +302,37 @@ class _GalleryDownloadTaskRunner {
             galleryDownloadInfo.speedComputer.resetProgress(serialNo);
           },
         );
+
+        if (cancelToken.isCancelled || _service._taskHasBeenPausedOrRemoved(gallery)) {
+          return;
+        }
+
+        // Handle site error pages before checking the image body.
+        if (!response.isRedirect && (response.headers[Headers.contentTypeHeader]?.contains("text/html; charset=UTF-8") ?? false)) {
+          String data = partialFile.readAsStringSync();
+
+          EHImageException? exception = EHImageExceptionMatcher.match(data);
+          log.error('Download ${gallery.title} image: $serialNo failed: $exception');
+
+          if (exception != null) {
+            if (exception.operation == EHImageExceptionAfterOperation.reParse) {
+              return _reParseImageUrlAndDownload(serialNo);
+            }
+            return _service._pauseOnSiteError(
+              gallery: gallery,
+              pauseAll: exception.operation == EHImageExceptionAfterOperation.pauseAll,
+              message: exception.message,
+            );
+          }
+          return _service._pauseOnSiteError(gallery: gallery, pauseAll: false, message: 'downloadFailed'.tr);
+        }
+
+        if (partialFile.lengthSync() == 0) {
+          log.download('Download ${gallery.title} image: $serialNo received an empty body');
+        } else {
+          partialFile.renameSync(downloadPath);
+          published = true;
+        }
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel) {
           return;
@@ -310,26 +343,29 @@ class _GalleryDownloadTaskRunner {
         log.download('Download Error, reason: ${e.message}');
         await _service._pauseOnSiteError(gallery: gallery, pauseAll: e.shouldPauseAllDownloadTasks, message: e.message);
         return;
+      } on io.FileSystemException catch (e, st) {
+        log.error('Could not save gallery image, gid: ${gallery.gid}, page: $serialNo', e, st);
+      } finally {
+        if (!published) {
+          try {
+            if (partialFile.existsSync()) {
+              partialFile.deleteSync();
+            }
+          } on io.FileSystemException catch (e, st) {
+            // Dio may already be cleaning up after a cancellation.
+            if (!cancelToken.isCancelled) {
+              log.error('Could not remove partial gallery image', e, st);
+            }
+          }
+        }
       }
 
-      /// what we downloaded is not an valid image
-      if (!response.isRedirect && (response.headers[Headers.contentTypeHeader]?.contains("text/html; charset=UTF-8") ?? false)) {
-        String data = io.File(path).readAsStringSync();
-
-        EHImageException? exception = EHImageExceptionMatcher.match(data);
-        log.error('Download ${gallery.title} image: $serialNo failed: $exception');
-
-        if (exception != null) {
-          if (exception.operation == EHImageExceptionAfterOperation.reParse) {
-            return _reParseImageUrlAndDownload(serialNo);
-          }
-          return _service._pauseOnSiteError(
-            gallery: gallery,
-            pauseAll: exception.operation == EHImageExceptionAfterOperation.pauseAll,
-            message: exception.message,
-          );
+      if (!published) {
+        if (cancelToken.isCancelled || _service._taskHasBeenPausedOrRemoved(gallery)) {
+          return;
         }
-        return _service._pauseOnSiteError(gallery: gallery, pauseAll: false, message: 'downloadFailed'.tr);
+        galleryDownloadInfo.speedComputer.resetProgress(serialNo);
+        return _service.pauseDownloadGallery(gallery);
       }
 
       log.download('Download ${gallery.title} image: $serialNo success');
