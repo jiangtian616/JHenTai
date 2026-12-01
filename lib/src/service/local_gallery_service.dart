@@ -155,7 +155,7 @@ class LocalGalleryService extends GetxController with GridBasePageServiceMixin, 
     /// recursively list all files in directory
     future = future.then<bool>((success) {
       if (success) {
-        List<Future> subFutures = [];
+        List<Future<void>> subFutures = [];
         List<File> images = [];
         String parentPath = isRootDir ? rootPath : directory.parent.path;
 
@@ -166,12 +166,14 @@ class LocalGalleryService extends GetxController with GridBasePageServiceMixin, 
               images.add(entity);
             } else if (entity is Directory) {
               subFutures.add(
-                _parseDirectory(entity, false).then((subResult) {
+                _parseDirectory(entity, false).then<void>((subResult) {
                   if (subResult.isLegalGalleryDir || subResult.isLegalNestedGalleryDir) {
                     result.isLegalNestedGalleryDir = true;
                     (path2SubDir[parentPath] ??= []).addIfNotExists(directory.path);
                     path2SubDir[parentPath]!.sort((a, b) => FileUtil.naturalCompare(basenameWithoutExtension(a), basenameWithoutExtension(b)));
                   }
+                }).onError((Object error, StackTrace stackTrace) {
+                  log.error('Failed to scan local gallery directory ${entity.path}', error, stackTrace);
                 }),
               );
             }
