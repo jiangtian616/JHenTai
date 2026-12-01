@@ -48,7 +48,8 @@ class WindowService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       WindowOptions windowOptions = WindowOptions(
         center: true,
         size: Size(windowWidth, windowHeight),
-        backgroundColor: Colors.transparent,
+        // Let AppKit paint the native title bar with the current window background.
+        backgroundColor: GetPlatform.isMacOS ? null : Colors.transparent,
         skipTaskbar: false,
         title: 'JHenTai',
         titleBarStyle: GetPlatform.isWindows ? TitleBarStyle.hidden : TitleBarStyle.normal,
