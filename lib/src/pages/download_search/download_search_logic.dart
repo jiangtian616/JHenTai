@@ -196,39 +196,30 @@ class DownloadSearchLogic extends GetxController with UpdateGlobalGalleryStatusL
         return false;
       }).toList();
     } else {
+      // Treat whitespace-separated simple-search terms as an AND query. Each
+      // term may match a different field or tag on the same downloaded item.
+      final List<String> keywords = value.trim().split(RegExp(r'\s+'));
       state.galleries = galleries.where((g) {
-        if (g.title.contains(value)) {
-          return true;
-        }
-        if (!isEmptyOrNull(g.uploader) && g.uploader!.contains(value)) {
-          return true;
-        }
-        for (TagData tagData in g.tags) {
-          if ('${tagData.namespace}:${tagData.key}'.contains(value)) {
-            return true;
-          }
-          if (tagData.translatedNamespace != null && tagData.tagName != null && '${tagData.translatedNamespace}:${tagData.tagName}'.contains(value)) {
-            return true;
-          }
-        }
-        return false;
+        final List<String> searchableFields = [
+          g.title,
+          if (!isEmptyOrNull(g.uploader)) g.uploader!,
+          for (final TagData tagData in g.tags) ...[
+            '${tagData.namespace}:${tagData.key}',
+            if (tagData.translatedNamespace != null && tagData.tagName != null) '${tagData.translatedNamespace}:${tagData.tagName}',
+          ],
+        ];
+        return keywords.every((keyword) => searchableFields.any((field) => field.contains(keyword)));
       }).toList();
       state.archives = archives.where((a) {
-        if (a.title.contains(value)) {
-          return true;
-        }
-        if (!isEmptyOrNull(a.uploader) && a.uploader!.contains(value)) {
-          return true;
-        }
-        for (TagData tagData in a.tags) {
-          if ('${tagData.namespace}:${tagData.key}'.contains(value)) {
-            return true;
-          }
-          if (tagData.translatedNamespace != null && tagData.tagName != null && '${tagData.translatedNamespace}:${tagData.tagName}'.contains(value)) {
-            return true;
-          }
-        }
-        return false;
+        final List<String> searchableFields = [
+          a.title,
+          if (!isEmptyOrNull(a.uploader)) a.uploader!,
+          for (final TagData tagData in a.tags) ...[
+            '${tagData.namespace}:${tagData.key}',
+            if (tagData.translatedNamespace != null && tagData.tagName != null) '${tagData.translatedNamespace}:${tagData.tagName}',
+          ],
+        ];
+        return keywords.every((keyword) => searchableFields.any((field) => field.contains(keyword)));
       }).toList();
     }
 
