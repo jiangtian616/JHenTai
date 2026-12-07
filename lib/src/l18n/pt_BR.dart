@@ -933,6 +933,15 @@ Example 2: Block comments with a score not exceeding 10————Comment Score
       'tagActionHideHint': 'Add this tag to a hidden tag set',
       'tagActionTagSetsHint': 'Open tag set management',
       'currentTagSet': 'Current',
+      'localTagSet': 'Assinaturas Locais',
+      'localTagSetHint': 'Tags locais seguidas e ocultas ilimitadas',
+      'tagActionLocalFollow': 'Assinar Localmente',
+      'tagActionLocalFollowHint': 'Adicionar esta tag às assinaturas locais',
+      'addLocalWatchedTagSuccess': 'Adicionada às tags locais seguidas',
+      'addLocalHiddenTagSuccess': 'Adicionada às tags locais ocultas',
+      'onlineWatched': 'Seguidas Online',
+      'localTagSetBatch': 'Grupo %s (%s tags)',
+      'localWatchedEmptyHint': 'Nenhuma tag local assinada ainda. Pressione e segure uma tag ou toque abaixo para adicionar.',
 
       /// tag namespace
       'language': 'Idioma',

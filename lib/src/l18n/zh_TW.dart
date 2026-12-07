@@ -938,6 +938,15 @@ favnote：配對收藏備註
       'tagActionHideHint': '將此標籤加入隱藏標籤集',
       'tagActionTagSetsHint': '開啟標籤集管理',
       'currentTagSet': '目前',
+      'localTagSet': '本地訂閱',
+      'localTagSetHint': '無數量限制的本地訂閱與隱藏標籤',
+      'tagActionLocalFollow': '本地訂閱',
+      'tagActionLocalFollowHint': '將此標籤加入本地訂閱',
+      'addLocalWatchedTagSuccess': '新增本地訂閱標籤成功',
+      'addLocalHiddenTagSuccess': '新增本地隱藏標籤成功',
+      'onlineWatched': '線上關注',
+      'localTagSetBatch': '分組 %s (%s個標籤)',
+      'localWatchedEmptyHint': '尚無本地訂閱標籤，長按標籤或點擊下方按鈕新增',
 
       /// tag namespace
       'language': '語言',

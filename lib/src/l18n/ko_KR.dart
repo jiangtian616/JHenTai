@@ -931,6 +931,15 @@ Example 2: Block comments with a score not exceeding 10————Comment Score
       'tagActionHideHint': 'Add this tag to a hidden tag set',
       'tagActionTagSetsHint': 'Open tag set management',
       'currentTagSet': 'Current',
+      'localTagSet': '로컬 구독',
+      'localTagSetHint': '제한 없는 로컬 구독 및 숨김 태그',
+      'tagActionLocalFollow': '로컬 구독',
+      'tagActionLocalFollowHint': '로컬 구독에 이 태그 추가',
+      'addLocalWatchedTagSuccess': '로컬 구독 태그에 추가됨',
+      'addLocalHiddenTagSuccess': '로컬 숨김 태그에 추가됨',
+      'onlineWatched': '온라인 관심',
+      'localTagSetBatch': '그룹 %s (%s개 태그)',
+      'localWatchedEmptyHint': '로컬 구독 태그가 없습니다. 태그를 길게 누르거나 아래 버튼을 눌러 추가하세요.',
 
       /// tag namespace
       'language': '언어',

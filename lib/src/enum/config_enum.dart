@@ -41,6 +41,7 @@ enum ConfigEnum {
   oldGalleryHistory('history'),
   searchHistory('searchHistory'),
   myTagsSetting('MyTagsSetting'),
+  localTagSets('localTagSets'),
   builtInBlockedUser('builtInBlockedUser'),
 
   /// page config
