@@ -19,9 +19,12 @@ import '../../exception/eh_site_exception.dart';
 import '../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../mixin/scroll_to_top_state_mixin.dart';
 import '../../model/gallery.dart';
+import '../../model/gallery_tag.dart';
+import '../../model/tag_set.dart';
 import '../../network/eh_request.dart';
 import '../../routes/routes.dart';
 import '../../service/local_block_rule_service.dart';
+import '../../service/local_tag_service.dart';
 import '../../service/tag_translation_service.dart';
 import '../../setting/user_setting.dart';
 import '../../utils/eh_spider_parser.dart';
@@ -421,6 +424,8 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
 
     await _translateGalleryTagsIfNeeded(galleries);
 
+    _addColor2LocalWatchedTags(galleries);
+
     List<Gallery> filteredGalleries = await _filterByBlockingRules(galleries);
 
     if (preferenceSetting.preloadGalleryCover.isTrue) {
@@ -455,5 +460,28 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
     await Future.wait(galleries.map((gallery) {
       return tagTranslationService.translateTagsIfNeeded(gallery.tags);
     }).toList());
+  }
+
+  void _addColor2LocalWatchedTags(List<Gallery> galleries) {
+    if (!localTagService.enable || localTagService.tags.isEmpty) {
+      return;
+    }
+
+    for (final Gallery gallery in galleries) {
+      for (final List<GalleryTag> tags in gallery.tags.values) {
+        for (final GalleryTag tag in tags) {
+          if (tag.color != null || tag.backgroundColor != null) {
+            continue;
+          }
+
+          final ({Color? tagSetBackGroundColor, WatchedTag tag})? tagInfo = localTagService.getLocalTagByTagData(tag.tagData);
+          if (tagInfo == null) {
+            continue;
+          }
+
+          LocalTagService.applyTagColor(tag, tagInfo);
+        }
+      }
+    }
   }
 }

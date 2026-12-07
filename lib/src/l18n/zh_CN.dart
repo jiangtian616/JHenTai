@@ -937,6 +937,15 @@ favnote：匹配收藏备注
       'tagActionHideHint': '将此标签加入屏蔽标签集',
       'tagActionTagSetsHint': '打开标签集管理',
       'currentTagSet': '当前',
+      'localTagSet': '本地订阅',
+      'localTagSetHint': '无数量限制的本地订阅与屏蔽标签',
+      'tagActionLocalFollow': '本地订阅',
+      'tagActionLocalFollowHint': '将此标签加入本地订阅',
+      'addLocalWatchedTagSuccess': '添加本地订阅标签成功',
+      'addLocalHiddenTagSuccess': '添加本地隐藏标签成功',
+      'onlineWatched': '在线关注',
+      'localTagSetBatch': '分组 %s (%s个标签)',
+      'localWatchedEmptyHint': '暂无本地订阅标签，长按标签或点击下方按钮添加',
 
       /// tag namespace
       'language': '语言',

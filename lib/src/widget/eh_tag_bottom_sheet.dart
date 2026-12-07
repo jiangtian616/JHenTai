@@ -14,6 +14,7 @@ class EHTagBottomSheet extends StatefulWidget {
   final String apikey;
   final EHTagVoteStatus? voteStatus;
   final OnTagVoted? onTagVoted;
+  final VoidCallback? onTagSetChanged;
 
   const EHTagBottomSheet({
     Key? key,
@@ -23,6 +24,7 @@ class EHTagBottomSheet extends StatefulWidget {
     required this.apikey,
     this.voteStatus,
     this.onTagVoted,
+    this.onTagSetChanged,
   }) : super(key: key);
 
   static Future<void> show({
@@ -32,6 +34,7 @@ class EHTagBottomSheet extends StatefulWidget {
     required String apikey,
     EHTagVoteStatus? voteStatus,
     OnTagVoted? onTagVoted,
+    VoidCallback? onTagSetChanged,
   }) {
     return showModalBottomSheet(
       context: Get.context!,
@@ -44,6 +47,7 @@ class EHTagBottomSheet extends StatefulWidget {
         apikey: apikey,
         voteStatus: voteStatus,
         onTagVoted: onTagVoted,
+        onTagSetChanged: onTagSetChanged,
       ),
     );
   }
@@ -72,6 +76,9 @@ class _EHTagBottomSheetState extends State<EHTagBottomSheet> with EHTagVoteLogic
 
   @override
   OnTagVoted? get onTagVoted => widget.onTagVoted;
+
+  @override
+  VoidCallback? get onTagSetChanged => widget.onTagSetChanged;
 
   @override
   void initState() {
@@ -105,7 +112,9 @@ class _EHTagBottomSheetState extends State<EHTagBottomSheet> with EHTagVoteLogic
               voteDownState: voteDownState,
               addWatchedTagState: addWatchedTagState,
               addHiddenTagState: addHiddenTagState,
+              localTagState: localTagState,
               tagInfo: findOnlineTag(),
+              localTag: findLocalTag(),
               onVoteUp: () => vote(isVotingUp: true),
               onVoteDown: () => vote(isVotingUp: false),
               onFollow: () {
@@ -124,6 +133,7 @@ class _EHTagBottomSheetState extends State<EHTagBottomSheet> with EHTagVoteLogic
                   handleAddTagToSet(watch: false);
                 }
               },
+              onLocalSubscribe: handleLocalSubscribe,
               onGotoTagSets: gotoTagSets,
             ),
           ],

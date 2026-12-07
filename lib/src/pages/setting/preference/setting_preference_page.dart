@@ -10,6 +10,7 @@ import '../../../consts/locale_consts.dart';
 import '../../../l18n/locale_text.dart';
 import '../../../model/jh_layout.dart';
 import '../../../routes/routes.dart';
+import '../../../service/local_tag_service.dart';
 import '../../../service/tag_translation_service.dart';
 import '../../../setting/preference_setting.dart';
 import '../../../setting/style_setting.dart';
@@ -56,6 +57,7 @@ class SettingPreferencePage extends StatelessWidget {
               _buildShowEncounterMonster(),
               _buildUseBuiltInBlockedUsers(),
               _buildConfirmDestructiveActions(),
+              _buildLocalTagSets(),
               _buildBlockRules(),
             ],
           ).withListTileTheme(context),
@@ -440,6 +442,15 @@ class SettingPreferencePage extends StatelessWidget {
       title: Text('showUtcTime'.tr),
       value: preferenceSetting.showUtcTime.value,
       onChanged: preferenceSetting.saveShowUtcTime,
+    );
+  }
+
+  Widget _buildLocalTagSets() {
+    return ListTile(
+      title: Text('localTagSet'.tr),
+      subtitle: Text('localTagSetHint'.tr),
+      trailing: const Icon(Icons.keyboard_arrow_right),
+      onTap: () => toRoute(Routes.tagSets, arguments: LocalTagService.localTagSetNo),
     );
   }
 
