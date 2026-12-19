@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
@@ -44,56 +45,96 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AdaptiveUIKitSettings(
+        title: 'configSync'.tr,
+        buildRows: (context) {
+          final menu = NativeMenuRows();
+          if (userSetting.hasLoggedIn()) {
+            menu.item('upload2cloud',
+                trailingIcon: Icons.upload, action: () => _showUpload(context));
+          }
+          if (_loadingState == LoadingState.error) {
+            menu.item('retry', action: _refresh);
+          } else if (_loadingState == LoadingState.success && configs.isEmpty) {
+            menu.item('noData');
+          }
+          for (final (index, config) in configs.indexed) {
+            final date = DateFormat('yyyy-MM-dd HH:mm:ss').format(config.ctime);
+            menu.item('config-$index',
+                title: config.type.name.tr,
+                subtitle: 'v${config.version} · $date\n${config.shareCode}',
+                trailingIcon: Icons.more_horiz,
+                action: () => _handleTapConfig(context, config));
+          }
+          return menu;
+        },
+        fallback: _flutterSettings,
+      );
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('configSync'.tr)),
       body: LoadingStateIndicator(
         loadingState: _loadingState,
         successWidgetBuilder: () => configs.isEmpty
-            ? Center(child: Text('noData'.tr, style: const TextStyle(fontSize: 16)))
-            : ListView(
-                padding: const EdgeInsets.only(top: 16),
-                children: configs
-                    .mapIndexed(
-                      (index, config) => GestureDetector(
-                        onLongPressStart: (details) => _handleTapConfig(context, config, position: details.globalPosition),
-                        onSecondaryTapDown: (details) => _handleTapConfig(context, config, position: details.globalPosition),
-                        child: ListTile(
-                          titleAlignment: ListTileTitleAlignment.center,
-                          leading: Text((configs.length - index).toString()),
-                          isThreeLine: true,
-                          title: Text(config.type.name.tr),
-                          subtitle: Text('v${config.version}\n${config.shareCode}'),
-                          trailing: Text(DateFormat('yyyy-MM-dd HH:mm:ss').format(config.ctime)),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ).withListTileTheme(context),
+            ? Center(
+                child: Text('noData'.tr, style: const TextStyle(fontSize: 16)))
+            : Builder(
+                builder: (context) => ListView(
+                      padding: NativeHeaderInset.paddingOf(
+                          context, const EdgeInsets.only(top: 16)),
+                      children: configs
+                          .mapIndexed(
+                            (index, config) => GestureDetector(
+                              onLongPressStart: (details) => _handleTapConfig(
+                                  context, config,
+                                  position: details.globalPosition),
+                              onSecondaryTapDown: (details) => _handleTapConfig(
+                                  context, config,
+                                  position: details.globalPosition),
+                              child: ListTile(
+                                titleAlignment: ListTileTitleAlignment.center,
+                                leading:
+                                    Text((configs.length - index).toString()),
+                                isThreeLine: true,
+                                title: Text(config.type.name.tr),
+                                subtitle: Text(
+                                    'v${config.version}\n${config.shareCode}'),
+                                trailing: Text(DateFormat('yyyy-MM-dd HH:mm:ss')
+                                    .format(config.ctime)),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ).withListTileTheme(context)),
         errorTapCallback: _refresh,
       ),
-      floatingActionButton: userSetting.hasLoggedIn() ? _buildFloatingActionButton(context) : null,
+      floatingActionButton: userSetting.hasLoggedIn()
+          ? _buildFloatingActionButton(context)
+          : null,
     );
   }
 
   Widget _buildFloatingActionButton(BuildContext context) {
     return FloatingActionButton(
       child: const Icon(Icons.upload),
-      onPressed: () async {
-        if (_loadingState == LoadingState.loading) {
-          return;
-        }
-
-        List<CloudConfigTypeEnum>? result = await showDialog(
-          context: context,
-          builder: (_) => EHConfigTypeSelectDialog(title: '${'upload2cloud'.tr}?'),
-        );
-
-        if (result?.isNotEmpty ?? false) {
-          _uploadConfig(result!);
-        }
-      },
+      onPressed: () => _showUpload(context),
     );
+  }
+
+  Future<void> _showUpload(BuildContext context) async {
+    if (_loadingState == LoadingState.loading) {
+      return;
+    }
+
+    final result = await showDialog<List<CloudConfigTypeEnum>>(
+      context: context,
+      builder: (_) => EHConfigTypeSelectDialog(title: '${'upload2cloud'.tr}?'),
+    );
+    if (mounted && result != null && result.isNotEmpty) {
+      _uploadConfig(result);
+    }
   }
 
   Future<void> _refresh() async {
@@ -109,7 +150,9 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
     setStateSafely(() => _loadingState = LoadingState.loading);
 
     try {
-      List<CloudConfig> configs = await jhRequest.requestListConfig<List<CloudConfig>>(parser: JHResponseParser.listConfigApi2Configs);
+      List<CloudConfig> configs =
+          await jhRequest.requestListConfig<List<CloudConfig>>(
+              parser: JHResponseParser.listConfigApi2Configs);
       setStateSafely(() {
         this.configs = configs;
         _loadingState = LoadingState.success;
@@ -127,7 +170,8 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
     }
   }
 
-  Future<void> _handleTapConfig(BuildContext context, CloudConfig config, {Offset? position}) async {
+  Future<void> _handleTapConfig(BuildContext context, CloudConfig config,
+      {Offset? position}) async {
     showEHContextMenu(
       context,
       position: position,
@@ -175,7 +219,8 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
       return;
     }
 
-    String fileName = '${config.type.name.tr}_${config.version}_${config.shareCode}.json';
+    String fileName =
+        '${config.type.name.tr}_${config.version}_${config.shareCode}.json';
     File file = File('$path/$fileName');
     if (!await file.exists()) {
       await file.create(recursive: true);
@@ -236,7 +281,10 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
     });
 
     Map<CloudConfigTypeEnum, String> currentConfigMap = {};
-    List<({int type, String version, String config})> uploadConfigs = currentConfigMap.entries.where((entry) => types.contains(entry.key)).map((entry) {
+    List<({int type, String version, String config})> uploadConfigs =
+        currentConfigMap.entries
+            .where((entry) => types.contains(entry.key))
+            .map((entry) {
       return (
         type: entry.key.code,
         version: CloudConfigService.configTypeVersionMap[entry.key] ?? '1.0.0',

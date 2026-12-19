@@ -72,6 +72,7 @@ class _WebviewPageState extends State<WebviewPage> {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: false,
       appBar: AppBar(
         elevation: 1,
         title: LoadingStateIndicator(

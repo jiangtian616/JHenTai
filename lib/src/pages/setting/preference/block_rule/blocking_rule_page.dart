@@ -24,6 +24,7 @@ class BlockingRulePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('blockingRules'.tr),
@@ -35,7 +36,9 @@ class BlockingRulePage extends StatelessWidget {
       floatingActionButton: FloatingActionButton(
         child: const Icon(Icons.add),
         onPressed: () {
-          toRoute(Routes.configureBlockingRules, arguments: const ConfigureBlockingRulePageArgument(mode: ConfigureBlockingRulePageMode.add))?.then((_) {
+          toRoute(Routes.configureBlockingRules,
+                  arguments: const ConfigureBlockingRulePageArgument(mode: ConfigureBlockingRulePageMode.add))
+              ?.then((_) {
             logic.getBlockRules();
           });
         },
@@ -49,7 +52,7 @@ class BlockingRulePage extends StatelessWidget {
       builder: (_) {
         Widget child = FutureBuilder(
           future: state.showGroupCompleter.future,
-          builder: (_, __) => !state.showGroupCompleter.isCompleted
+          builder: (context, _) => !state.showGroupCompleter.isCompleted
               ? Center(child: UIConfig.loadingAnimation(context))
               : state.showGroup
                   ? GroupedList<String, List<LocalBlockRule>>(
@@ -57,18 +60,20 @@ class BlockingRulePage extends StatelessWidget {
                       scrollController: state.scrollController,
                       controller: state.groupedListController,
                       groups: state.groupedRules.map(
-                        (groupId, rules) => MapEntry('${rules.first.target.desc.tr}${rules.length > 1 ? '' : ' - ' + rules.first.attribute.desc.tr}', true),
+                        (groupId, rules) =>
+                            MapEntry('${rules.first.target.desc.tr}${rules.length > 1 ? '' : ' - ' + rules.first.attribute.desc.tr}', true),
                       ),
                       elements: state.groupedRules.values.toList(),
                       elementGroup: (List<LocalBlockRule> rules) =>
                           '${rules.first.target.desc.tr}${rules.length > 1 ? '' : ' - ' + rules.first.attribute.desc.tr}',
                       groupBuilder: (context, group, isOpen) => _groupBuilder(context, group, isOpen).marginAll(5),
-                      elementBuilder: (BuildContext context, String group, List<LocalBlockRule> rules, isOpen) => _elementBuilder(context, group, rules),
+                      elementBuilder: (BuildContext context, String group, List<LocalBlockRule> rules, isOpen) =>
+                          _elementBuilder(context, group, rules),
                       groupUniqueKey: (String group) => group,
                       elementUniqueKey: (List<LocalBlockRule> rules) => rules.first.groupId!,
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 80),
+                      padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(bottom: 80)),
                       itemCount: state.groupedRules.keys.length,
                       controller: state.scrollController,
                       itemBuilder: _itemBuilder,

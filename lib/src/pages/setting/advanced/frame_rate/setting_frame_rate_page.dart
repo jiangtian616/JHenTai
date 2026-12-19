@@ -38,55 +38,57 @@ class _SettingFrameRatePageState extends State<SettingFrameRatePage> {
     List<DisplayMode> rateModes = frameRateService.distinctRateModes;
 
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('refreshRate'.tr)),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(top: 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${'refreshRateCurrent'.tr}: ${_activeMode != null ? '${_activeMode!.refreshRate.round()} Hz (${_activeMode!.width}x${_activeMode!.height})' : '...'}',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('refreshRateHint'.tr, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.warning_amber_rounded, size: 20, color: Theme.of(context).colorScheme.error),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'refreshRateSecurityHint'.tr,
-                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onErrorContainer),
+        child: Builder(
+            builder: (context) => ListView(
+                  padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(top: 16)),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${'refreshRateCurrent'.tr}: ${_activeMode != null ? '${_activeMode!.refreshRate.round()} Hz (${_activeMode!.width}x${_activeMode!.height})' : '...'}',
+                            style: const TextStyle(fontSize: 13),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text('refreshRateHint'.tr, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.errorContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.warning_amber_rounded, size: 20, color: Theme.of(context).colorScheme.error),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'refreshRateSecurityHint'.tr,
+                                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onErrorContainer),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            for (DisplayMode mode in rateModes)
-              _buildOption(
-                context,
-                value: mode.id.toString(),
-                title: '${mode.refreshRate.round()} Hz',
-                subtitle: '${mode.width}x${mode.height}',
-              ),
-          ],
-        ).withListTileTheme(context),
+                    for (DisplayMode mode in rateModes)
+                      _buildOption(
+                        context,
+                        value: mode.id.toString(),
+                        title: '${mode.refreshRate.round()} Hz',
+                        subtitle: '${mode.width}x${mode.height}',
+                      ),
+                  ],
+                ).withListTileTheme(context)),
       ),
     );
   }

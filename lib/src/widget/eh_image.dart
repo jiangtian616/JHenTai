@@ -36,6 +36,7 @@ class EHImage extends StatefulWidget {
   final double? containerWidth;
   final Color? containerColor;
   final BoxFit fit;
+  final Alignment alignment;
   final bool enableSlideOutPage;
   final BorderRadius borderRadius;
   final Object? heroTag;
@@ -66,6 +67,7 @@ class EHImage extends StatefulWidget {
     this.containerWidth,
     this.containerColor,
     this.fit = BoxFit.contain,
+    this.alignment = Alignment.center,
     this.enableSlideOutPage = false,
     this.borderRadius = BorderRadius.zero,
     this.heroTag,
@@ -91,6 +93,7 @@ class EHImage extends StatefulWidget {
     this.containerWidth,
     this.containerColor,
     this.fit = BoxFit.contain,
+    this.alignment = Alignment.center,
     this.enableSlideOutPage = false,
     this.borderRadius = BorderRadius.zero,
     this.heroTag,
@@ -217,6 +220,7 @@ class _EHImageState extends State<EHImage> {
         maxBytes: widget.maxBytes,
       ),
       fit: widget.fit,
+      alignment: widget.alignment,
       height: widget.containerHeight,
       width: widget.containerWidth,
       enableLoadState: true,
@@ -247,7 +251,8 @@ class _EHImageState extends State<EHImage> {
               child = ExtendedImageSlidePageHandler(child: child, extendedImageSlidePageState: state.slidePageState);
             }
 
-            child = Center(
+            child = Align(
+              alignment: widget.alignment,
               child: Container(
                 decoration: BoxDecoration(boxShadow: widget.shadows, borderRadius: widget.borderRadius),
                 child: child,
@@ -285,6 +290,7 @@ class _EHImageState extends State<EHImage> {
     return ExtendedImage(
       image: ExtendedResizeImage.resizeIfNeeded(provider: provider, maxBytes: widget.maxBytes),
       fit: widget.fit,
+      alignment: widget.alignment,
       height: widget.containerHeight,
       width: widget.containerWidth,
       enableLoadState: widget.loadingWidgetBuilder != null || widget.failedWidgetBuilder != null || widget.completedWidgetBuilder != null,
@@ -313,7 +319,8 @@ class _EHImageState extends State<EHImage> {
             }
 
             return FadeIn(
-              child: Center(
+              child: Align(
+                alignment: widget.alignment,
                 child: Container(
                   decoration: BoxDecoration(boxShadow: widget.shadows, borderRadius: widget.borderRadius),
                   child: child,
@@ -362,6 +369,7 @@ class _EHImageState extends State<EHImage> {
       width: fittedSizes.destination.width == 0 ? null : fittedSizes.destination.width,
       scale: state.extendedImageInfo?.scale ?? 1.0,
       fit: widget.fit,
+      alignment: widget.alignment,
     );
   }
 }

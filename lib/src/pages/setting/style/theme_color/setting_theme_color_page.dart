@@ -2,9 +2,7 @@ import 'package:jhentai/src/widget/native_window_scaffold.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:jhentai/src/config/theme_config.dart';
 import 'package:jhentai/src/config/ui_config.dart';
-import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/pages/setting/style/theme_color/preview_page/detail_preview_page.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/utils/route_util.dart';
@@ -22,9 +20,7 @@ class _SettingThemeColorPageState extends State<SettingThemeColorPage> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData previewThemeData = selectedBrightness == Brightness.light
-        ? ThemeConfig.theme(styleSetting.lightThemeColor.value, Brightness.light)
-        : ThemeConfig.theme(styleSetting.darkThemeColor.value, Brightness.dark);
+    final previewThemeData = styleSetting.themeFor(selectedBrightness);
 
     return Theme(
       data: previewThemeData,
@@ -73,17 +69,12 @@ class _SettingThemeColorPageState extends State<SettingThemeColorPage> {
                     }
 
                     if (selectedBrightness == Brightness.light) {
-                      styleSetting.saveLightThemeColor(newColor);
-                      Get.rootController.theme = ThemeConfig.theme(styleSetting.lightThemeColor.value, Brightness.light);
+                      await styleSetting.saveLightThemeColor(newColor);
                     } else {
-                      styleSetting.saveDarkThemeColor(newColor);
-                      Get.rootController.darkTheme = ThemeConfig.theme(styleSetting.darkThemeColor.value, Brightness.dark);
+                      await styleSetting.saveDarkThemeColor(newColor);
                     }
 
-                    if (selectedBrightness == styleSetting.currentBrightness()) {
-                      Get.rootController.updateSafely();
-                    }
-
+                    if (!mounted) return;
                     setState(() {});
                     toast('success'.tr);
                   },

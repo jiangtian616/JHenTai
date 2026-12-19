@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -43,19 +44,34 @@ class _LogListPageState extends State<LogListPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AdaptiveUIKitSettings(
+        title: 'logList'.tr,
+        buildRows: (_) {
+          final menu = NativeMenuRows();
+          for (final log in logs) {
+            menu.item(log.path, title: basename(log.path), action: () => toRoute(Routes.log, arguments: log));
+          }
+          return menu;
+        },
+        fallback: _flutterList,
+      );
+
+  Widget _flutterList(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('logList'.tr)),
       body: EHWheelSpeedController(
         controller: scrollController,
-        child: ListView(
-          controller: scrollController,
-          children: logs
-              .map(
-                (log) => ListTile(title: Text(basename(log.path)), onTap: () => toRoute(Routes.log, arguments: log)),
-              )
-              .toList(),
-        ).withListTileTheme(context).enableMouseDrag(withScrollBar: true),
+        child: Builder(
+            builder: (context) => ListView(
+                  controller: scrollController,
+                  padding: NativeHeaderInset.paddingOf(context),
+                  children: [
+                    for (final log in logs)
+                      ListTile(title: Text(basename(log.path)), onTap: () => toRoute(Routes.log, arguments: log)),
+                    const NativeSettingsFooter(),
+                  ],
+                ).withListTileTheme(context).enableMouseDrag(withScrollBar: true)),
       ),
     );
   }

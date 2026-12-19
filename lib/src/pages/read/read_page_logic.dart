@@ -483,6 +483,10 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver, GalleryI
       updateSafely([pageId]);
     }
 
+    // UIKit owns the reader's status visibility on iOS, including pop timing.
+    if (GetPlatform.isIOS) {
+      return;
+    }
     if (readSetting.enableImmersiveMode.isTrue) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
@@ -491,7 +495,7 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver, GalleryI
   }
 
   void restoreImmersiveMode() {
-    if (GetPlatform.isMobile) {
+    if (GetPlatform.isAndroid) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
   }
@@ -666,13 +670,13 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver, GalleryI
 
   void enterAutoMode() {
     state.autoMode = true;
-    update([autoModeId]);
+    update([autoModeId, topMenuId]);
     layoutLogic.enterAutoMode();
   }
 
   void closeAutoMode() {
     state.autoMode = false;
-    update([autoModeId]);
+    update([autoModeId, topMenuId]);
     layoutLogic.closeAutoMode();
   }
 

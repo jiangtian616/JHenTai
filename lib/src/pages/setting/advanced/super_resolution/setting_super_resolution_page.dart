@@ -19,6 +19,7 @@ class SettingSuperResolutionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('superResolution'.tr),
@@ -36,14 +37,15 @@ class SettingSuperResolutionPage extends StatelessWidget {
         ],
       ),
       body: Obx(
-        () => ListView(
-          padding: const EdgeInsets.only(top: 16),
-          children: [
-            _buildModelDirectoryPath(),
-            _buildModelType(),
-            _buildGpuId(),
-          ],
-        ).withListTileTheme(context),
+        () => Builder(
+            builder: (context) => ListView(
+                  padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(top: 16)),
+                  children: [
+                    _buildModelDirectoryPath(),
+                    _buildModelType(),
+                    _buildGpuId(),
+                  ],
+                ).withListTileTheme(context)),
       ),
     );
   }

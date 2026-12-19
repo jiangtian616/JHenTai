@@ -50,6 +50,7 @@ class DetailPreviewPage extends DetailsPage {
           controller: state.scrollController,
           scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
           slivers: [
+            const NativeHeaderInset(),
             buildDetail(context),
             buildDivider(),
             buildNewVersionHint(),
@@ -203,9 +204,9 @@ class DetailPreviewPage extends DetailsPage {
   }
 
   @override
-  Widget buildThumbnails() {
+  Widget buildThumbnails({double rightMargin = UIConfig.detailPagePadding}) {
     return SliverPadding(
-      padding: const EdgeInsets.only(top: 36, left: UIConfig.detailPagePadding, right: UIConfig.detailPagePadding),
+      padding: EdgeInsets.only(top: 36, left: UIConfig.detailPagePadding, right: rightMargin),
       sliver: SliverGrid(
         delegate: SliverChildBuilderDelegate(
           (context, index) {

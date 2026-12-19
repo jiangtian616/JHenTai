@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -14,8 +15,28 @@ class ExtraGalleryScanPathPage extends StatelessWidget {
   const ExtraGalleryScanPathPage({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AdaptiveUIKitSettings(
+        title: 'extraGalleryScanPath'.tr,
+        buildRows: (_) {
+          final menu = NativeMenuRows()
+            ..item('add',
+                title: MaterialLocalizations.of(context).moreButtonTooltip,
+                subtitle: 'extraGalleryScanPath'.tr,
+                trailingIcon: Icons.add,
+                action: _handleAddPath);
+          for (final (index, path)
+              in downloadSetting.extraGalleryScanPath.indexed) {
+            menu.item('path-$index',
+                title: path, action: () => _handleDelete(path));
+          }
+          return menu;
+        },
+        fallback: _flutterSettings,
+      );
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('extraGalleryScanPath'.tr),
@@ -24,15 +45,18 @@ class ExtraGalleryScanPathPage extends StatelessWidget {
         ],
       ),
       body: Obx(
-        () => ListView(
-          padding: const EdgeInsets.only(top: 16),
-          children: downloadSetting.extraGalleryScanPath
-              .map(
-                (path) => ListTile(
-                    title: Text(path), onTap: () => _handleDelete(path)),
-              )
-              .toList(),
-        ),
+        () => Builder(
+            builder: (context) => ListView(
+                  padding: NativeHeaderInset.paddingOf(
+                      context, const EdgeInsets.only(top: 16)),
+                  children: downloadSetting.extraGalleryScanPath
+                      .map(
+                        (path) => ListTile(
+                            title: Text(path),
+                            onTap: () => _handleDelete(path)),
+                      )
+                      .toList(),
+                )),
       ),
     );
   }

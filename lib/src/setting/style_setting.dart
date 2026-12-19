@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:jhentai/src/config/theme_config.dart';
 import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/enum/config_enum.dart';
 import 'package:jhentai/src/service/jh_service.dart';
@@ -16,6 +17,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   Rx<ThemeMode> themeMode = ThemeMode.system.obs;
   Rx<Color> lightThemeColor = UIConfig.defaultLightThemeColor.obs;
   Rx<Color> darkThemeColor = UIConfig.defaultDarkThemeColor.obs;
+  final RxBool pureBlackBackground = false.obs;
   Rx<ListMode> listMode = ListMode.listWithTags.obs;
   RxnInt crossAxisCountInWaterFallFlow = RxnInt(null);
   RxnInt crossAxisCountInGridDownloadPageForGroup = RxnInt(null);
@@ -23,6 +25,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   RxnInt crossAxisCountInDetailPage = RxnInt(null);
   RxMap<String, ListMode> pageListMode = <String, ListMode>{}.obs;
   RxBool moveCover2RightSide = false.obs;
+  final RxBool dashboardLiquidGlass = false.obs;
   Rx<LayoutMode> layout = (GetPlatform.isDesktop ? LayoutMode.desktop : LayoutMode.automatic).obs;
 
   bool get isInWaterFlowListMode =>
@@ -33,6 +36,10 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
       : themeMode.value == ThemeMode.light
           ? Brightness.light
           : Brightness.dark;
+
+  ThemeData themeFor(Brightness brightness) => brightness == Brightness.light
+      ? ThemeConfig.theme(lightThemeColor.value, brightness)
+      : ThemeConfig.theme(darkThemeColor.value, brightness, pureBlackBackground: pureBlackBackground.value);
 
   /// If the current window width is too small, App will degrade to mobile mode. Use [actualLayout] to indicate actual layout.
   LayoutMode actualLayout =
@@ -62,6 +69,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
     themeMode.value = ThemeMode.values[map['themeMode']];
     lightThemeColor.value = Color(map['lightThemeColor'] ?? lightThemeColor.value.toARGB32());
     darkThemeColor.value = Color(map['darkThemeColor'] ?? darkThemeColor.value.toARGB32());
+    pureBlackBackground.value = map['pureBlackBackground'] == true;
     listMode.value = ListMode.values[map['listMode']];
     crossAxisCountInWaterFallFlow.value = map['crossAxisCountInWaterFallFlow'];
     crossAxisCountInGridDownloadPageForGroup.value = map['crossAxisCountInGridDownloadPageForGroup'];
@@ -69,6 +77,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
     crossAxisCountInDetailPage.value = map['crossAxisCountInDetailPage'];
     pageListMode.value = Map.from(map['pageListMode']?.map((route, listModeIndex) => MapEntry(route, ListMode.values[listModeIndex])) ?? {});
     moveCover2RightSide.value = map['moveCover2RightSide'] ?? moveCover2RightSide.value;
+    dashboardLiquidGlass.value = map['dashboardLiquidGlass'] == true;
     layout.value = LayoutMode.values[map['layout'] ?? layout.value.index];
 
     /// old layout has been removed in v5.0.0
@@ -87,6 +96,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
       'themeMode': themeMode.value.index,
       'lightThemeColor': lightThemeColor.value.toARGB32(),
       'darkThemeColor': darkThemeColor.value.toARGB32(),
+      'pureBlackBackground': pureBlackBackground.value,
       'listMode': listMode.value.index,
       'crossAxisCountInWaterFallFlow': crossAxisCountInWaterFallFlow.value,
       'crossAxisCountInGridDownloadPageForGroup': crossAxisCountInGridDownloadPageForGroup.value,
@@ -94,6 +104,7 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
       'crossAxisCountInDetailPage': crossAxisCountInDetailPage.value,
       'pageListMode': pageListMode.map((route, listMode) => MapEntry(route, listMode.index)),
       'moveCover2RightSide': moveCover2RightSide.value,
+      'dashboardLiquidGlass': dashboardLiquidGlass.value,
       'layout': layout.value.index,
     });
   }
@@ -105,6 +116,16 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   void doAfterBeanReady() {
     ever(themeMode, (_) {
       Get.changeThemeMode(themeMode.value);
+    });
+    ever(lightThemeColor, (_) {
+      Get.rootController
+        ..theme = themeFor(Brightness.light)
+        ..update();
+    });
+    everAll([darkThemeColor, pureBlackBackground], (_) {
+      Get.rootController
+        ..darkTheme = themeFor(Brightness.dark)
+        ..update();
     });
   }
 
@@ -123,6 +144,11 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   Future<void> saveDarkThemeColor(Color color) async {
     log.debug('saveDarkThemeColor:$color');
     this.darkThemeColor.value = color;
+    await saveBeanConfig();
+  }
+
+  Future<void> savePureBlackBackground(bool enabled) async {
+    pureBlackBackground.value = enabled;
     await saveBeanConfig();
   }
 
@@ -169,6 +195,11 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   Future<void> saveMoveCover2RightSide(bool moveCover2RightSide) async {
     log.debug('saveMoveCover2RightSide:$moveCover2RightSide');
     this.moveCover2RightSide.value = moveCover2RightSide;
+    await saveBeanConfig();
+  }
+
+  Future<void> saveDashboardLiquidGlass(bool enabled) async {
+    dashboardLiquidGlass.value = enabled;
     await saveBeanConfig();
   }
 

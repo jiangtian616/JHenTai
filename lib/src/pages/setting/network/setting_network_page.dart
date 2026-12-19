@@ -10,6 +10,7 @@ import '../../../routes/routes.dart';
 import '../../../utils/route_util.dart';
 import '../../../utils/text_input_formatter.dart';
 import '../../../utils/toast_util.dart';
+import '../../../widget/native_uikit_menu.dart';
 
 class SettingNetworkPage extends StatelessWidget {
   final TextEditingController proxyAddressController = TextEditingController(text: networkSetting.proxyAddress.value);
@@ -17,12 +18,56 @@ class SettingNetworkPage extends StatelessWidget {
   SettingNetworkPage({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveUIKitSettings(title: 'networkSetting'.tr, buildRows: _nativeRows, fallback: _flutterSettings);
+
+  static final _pageCacheDurations = {
+    Duration(minutes: 1): '1m',
+    Duration(minutes: 10): '10m',
+    Duration(hours: 1): '1h',
+    Duration(days: 1): '1d',
+    Duration(days: 3): '3d',
+  };
+  static final _imageCacheDurations = {
+    Duration(days: 1): '1d',
+    Duration(days: 2): '2d',
+    Duration(days: 3): '3d',
+    Duration(days: 5): '5d',
+    Duration(days: 7): '7d',
+    Duration(days: 14): '14d',
+    Duration(days: 30): '30d',
+  };
+
+  NativeMenuRows _nativeRows(BuildContext context) => NativeMenuRows()
+    ..toggle('enableDomainFronting', networkSetting.enableDomainFronting.value, networkSetting.saveEnableDomainFronting,
+        subtitle: 'bypassSNIBlocking'.tr)
+    ..item('proxyAddress', trailingIcon: Icons.keyboard_arrow_right, action: () => toRoute(Routes.proxy))
+    ..choose('pageCacheMaxAge', networkSetting.pageCacheMaxAge.value,
+        [for (final entry in _pageCacheDurations.entries) (entry.key, entry.value.tr, true)], networkSetting.savePageCacheMaxAge,
+        subtitle: 'pageCacheMaxAgeHint'.tr)
+    ..choose(
+        'cacheImageExpireDuration',
+        networkSetting.cacheImageExpireDuration.value,
+        [for (final entry in _imageCacheDurations.entries) (entry.key, entry.value.tr, true)],
+        networkSetting.saveCacheImageExpireDuration,
+        subtitle: 'cacheImageExpireDurationHint'.tr)
+    ..item('connectTimeout',
+        subtitle: '${networkSetting.connectTimeout.value} ms',
+        trailingIcon: Icons.keyboard_arrow_right,
+        action: () => _editTimeout(context, 'connectTimeout'.tr, networkSetting.connectTimeout, networkSetting.saveConnectTimeout))
+    ..item('receiveTimeout',
+        subtitle: '${networkSetting.receiveTimeout.value} ms',
+        trailingIcon: Icons.keyboard_arrow_right,
+        action: () => _editTimeout(context, 'receiveTimeout'.tr, networkSetting.receiveTimeout, networkSetting.saveReceiveTimeout));
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('networkSetting'.tr)),
       body: Obx(() => ListView(
             padding: const EdgeInsets.only(top: 16),
             children: [
+              const NativeHeaderBoxInset(),
               _buildEnableDomainFronting(),
               _buildProxyAddress(),
               _buildPageCacheMaxAge(),
@@ -39,6 +84,7 @@ class SettingNetworkPage extends StatelessWidget {
                 value: networkSetting.receiveTimeout,
                 onSave: networkSetting.saveReceiveTimeout,
               ),
+              const NativeSettingsFooter(),
             ],
           ).withListTileTheme(context)),
     );
@@ -71,11 +117,7 @@ class SettingNetworkPage extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         onChanged: (Duration? newValue) => networkSetting.savePageCacheMaxAge(newValue!),
         items: [
-          DropdownMenuItem(child: Text('1m'.tr), value: const Duration(minutes: 1)),
-          DropdownMenuItem(child: Text('10m'.tr), value: const Duration(minutes: 10)),
-          DropdownMenuItem(child: Text('1h'.tr), value: const Duration(hours: 1)),
-          DropdownMenuItem(child: Text('1d'.tr), value: const Duration(days: 1)),
-          DropdownMenuItem(child: Text('3d'.tr), value: const Duration(days: 3)),
+          for (final entry in _pageCacheDurations.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value.tr)),
         ],
       ),
     );
@@ -91,13 +133,7 @@ class SettingNetworkPage extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         onChanged: (Duration? newValue) => networkSetting.saveCacheImageExpireDuration(newValue!),
         items: [
-          DropdownMenuItem(child: Text('1d'.tr), value: const Duration(days: 1)),
-          DropdownMenuItem(child: Text('2d'.tr), value: const Duration(days: 2)),
-          DropdownMenuItem(child: Text('3d'.tr), value: const Duration(days: 3)),
-          DropdownMenuItem(child: Text('5d'.tr), value: const Duration(days: 5)),
-          DropdownMenuItem(child: Text('7d'.tr), value: const Duration(days: 7)),
-          DropdownMenuItem(child: Text('14d'.tr), value: const Duration(days: 14)),
-          DropdownMenuItem(child: Text('30d'.tr), value: const Duration(days: 30)),
+          for (final entry in _imageCacheDurations.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value.tr)),
         ],
       ),
     );
@@ -119,18 +155,20 @@ class SettingNetworkPage extends StatelessWidget {
             const Icon(Icons.keyboard_arrow_right).marginOnly(left: 4),
           ],
         ),
-        onTap: () async {
-          int? result = await showDialog<int>(
-            context: context,
-            builder: (context) => _TimeoutSettingDialog(title: title, initialValue: value.value),
-          );
-          if (result != null) {
-            await onSave(result);
-            toast('saveSuccess'.tr);
-          }
-        },
+        onTap: () => _editTimeout(context, title, value, onSave),
       ),
     );
+  }
+
+  Future<void> _editTimeout(BuildContext context, String title, RxInt value, Future<void> Function(int) onSave) async {
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => _TimeoutSettingDialog(title: title, initialValue: value.value),
+    );
+    if (result != null) {
+      await onSave(result);
+      toast('saveSuccess'.tr);
+    }
   }
 }
 

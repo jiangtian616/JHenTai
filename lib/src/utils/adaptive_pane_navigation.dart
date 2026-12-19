@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../routes/routes.dart';
+
 enum AdaptivePane { left, right }
 
 /// The same two route stacks survive both compact and expanded layouts.
@@ -7,10 +9,39 @@ final adaptivePaneNavigation = AdaptivePaneNavigation();
 
 class AdaptivePaneNavigation extends ChangeNotifier {
   bool mounted = false;
-  bool compact = false;
+  bool _compact = false;
+  bool get compact => _compact;
+  set compact(bool compact) {
+    if (_compact == compact) return;
+    _compact = compact;
+    _updateCompactTopRoute();
+  }
+
+  final compactTopRoute = ValueNotifier<Route<dynamic>?>(null);
+
+  void _updateCompactTopRoute() {
+    compactTopRoute.value = mounted && compact ? _routes[activePane]!.lastOrNull : null;
+  }
+
   bool _notificationPending = false;
   int _sequence = 0;
   PageRoute<dynamic>? _rightBoundaryRoute;
+  final _tagSearchSources = <Route<dynamic>, PageRoute<dynamic>>{};
+  PageRoute<dynamic>? leftTagReturnRoute;
+
+  void _watchTagReturn(PageRoute<dynamic>? route) {
+    if (identical(leftTagReturnRoute, route)) return;
+    leftTagReturnRoute?.animation?.removeStatusListener(_tagReturnStatusChanged);
+    leftTagReturnRoute = route;
+    route?.animation?.addStatusListener(_tagReturnStatusChanged);
+  }
+
+  void _tagReturnStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed || status == AnimationStatus.completed) {
+      _watchTagReturn(null);
+      _changed();
+    }
+  }
 
   /// The current compact cross-pane transition, or the first right content
   /// route. Retain popped transitions until their reverse animation finishes.
@@ -95,6 +126,8 @@ class AdaptivePaneNavigation extends ChangeNotifier {
     _activity.clear();
     _leftSources.clear();
     _rightPredecessors.clear();
+    _tagSearchSources.clear();
+    _watchTagReturn(null);
   }
 
   void focus(AdaptivePane pane) {
@@ -116,6 +149,9 @@ class AdaptivePaneNavigation extends ChangeNotifier {
   NavigatorObserver observer(AdaptivePane pane) => _PaneObserver(this, pane);
 
   void _changed() {
+    // Native controls follow the accepted route immediately. The pane layout
+    // still waits until the current Flutter build is finished.
+    _updateCompactTopRoute();
     if (_notificationPending) {
       return;
     }
@@ -138,6 +174,11 @@ class _PaneObserver extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (pane == AdaptivePane.left && owner.activePane == AdaptivePane.right &&
+        route.settings.name?.split('?').first == Routes.mobileV2Search) {
+      final source = owner.topPageRoute(AdaptivePane.right);
+      if (source != null) owner._tagSearchSources[route] = source;
+    }
     final fromLeft = pane == AdaptivePane.right && owner.compact && owner.activePane == AdaptivePane.left;
     final source = owner.topPageRoute(AdaptivePane.left);
     owner._routes[pane]!.add(route);
@@ -152,12 +193,39 @@ class _PaneObserver extends NavigatorObserver {
   }
 
   @override
+  void didStartUserGesture(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final source = owner._tagSearchSources[route];
+    if (pane == AdaptivePane.left && owner.compact && route is PageRoute<dynamic> &&
+        source != null && source == owner.topPageRoute(AdaptivePane.right)) {
+      owner._watchTagReturn(route);
+      owner._changed();
+    }
+  }
+
+  @override
+  void didStopUserGesture() {
+    if (pane == AdaptivePane.left && owner.leftTagReturnRoute?.animation?.isAnimating == false) {
+      owner._watchTagReturn(null);
+      owner._changed();
+    }
+  }
+
+  @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _remove(route, retainTransition: true);
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _remove(route);
 
   void _remove(Route<dynamic> route, {bool retainTransition = false}) {
+    final tagSource = owner._tagSearchSources.remove(route);
+    if (retainTransition && pane == AdaptivePane.left && owner.compact && route is PageRoute<dynamic> &&
+        tagSource != null && identical(tagSource, owner.topPageRoute(AdaptivePane.right)) &&
+        route.animation != null && route.animation!.status != AnimationStatus.dismissed) {
+      owner._watchTagReturn(route);
+    } else if (!retainTransition && identical(owner.leftTagReturnRoute, route)) {
+      owner._watchTagReturn(null);
+    }
+    owner._tagSearchSources.removeWhere((_, source) => source == route);
     final routes = owner._routes[pane]!;
     final index = routes.indexOf(route);
     final previous = index > 0 ? routes[index - 1] : null;
@@ -192,6 +260,11 @@ class _PaneObserver extends NavigatorObserver {
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final tagSource = owner._tagSearchSources.remove(oldRoute);
+    if (tagSource != null && newRoute != null) owner._tagSearchSources[newRoute] = tagSource;
+    if (oldRoute != null && newRoute is PageRoute<dynamic>) {
+      owner._tagSearchSources.updateAll((_, source) => source == oldRoute ? newRoute : source);
+    }
     final routes = owner._routes[pane]!;
     final index = oldRoute == null ? -1 : routes.indexOf(oldRoute);
     if (index >= 0) {

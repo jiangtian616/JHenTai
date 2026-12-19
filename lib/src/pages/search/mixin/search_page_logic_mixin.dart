@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
-import 'package:jhentai/src/database/database.dart';
 import 'package:jhentai/src/enum/config_enum.dart';
 import 'package:jhentai/src/extension/dio_exception_extension.dart';
 import 'package:jhentai/src/extension/get_logic_extension.dart';
@@ -21,13 +21,11 @@ import 'package:jhentai/src/utils/toast_util.dart';
 import 'package:throttling/throttling.dart';
 
 import '../../../exception/eh_site_exception.dart';
-import '../../../model/eh_raw_tag.dart';
 import '../../../model/gallery.dart';
 import '../../../model/gallery_page.dart';
 import '../../../network/eh_request.dart';
+import '../../../service/gallery_search_service.dart';
 import '../../../service/local_config_service.dart';
-import '../../../service/quick_search_service.dart';
-import '../../../service/tag_translation_service.dart';
 import '../../../utils/eh_spider_parser.dart';
 import '../../../service/log.dart';
 import '../../../utils/snack_util.dart';
@@ -46,7 +44,7 @@ mixin SearchPageLogicMixin on BasePageLogic {
 
   @override
   String get searchConfigKey => searchPageConfigKey;
-  static const searchPageConfigKey = 'search';
+  static const searchPageConfigKey = GallerySearchService.searchConfigKey;
 
   final String suggestionBodyId = 'suggestionBodyId';
   final String galleryBodyId = 'galleryBodyId';
@@ -69,6 +67,7 @@ mixin SearchPageLogicMixin on BasePageLogic {
   @override
   void onClose() {
     state.searchFieldFocusNode.dispose();
+    state.searchFieldController.dispose();
     suggestDebouncing.close();
     recordDebouncing.close();
   }
@@ -202,46 +201,9 @@ mixin SearchPageLogicMixin on BasePageLogic {
 
     log.info('search for ${state.searchConfig.keyword}');
 
-    /// chinese => database; other => EH api
-    if (tagTranslationService.isReady) {
-      state.suggestions = await tagTranslationService.searchTags(keyword, limit: 100);
-    } else {
-      String lastPart = keyword.split(' ').last;
-      String effectivePart = lastPart;
-      String? operator;
-      if (lastPart.startsWith('-') || lastPart.startsWith('~')) {
-        operator = lastPart[0];
-        effectivePart = lastPart.substring(1);
-      }
-      try {
-        if (effectivePart.isEmpty) {
-          state.suggestions = [];
-        } else {
-          List<EHRawTag> tags = await ehRequest.requestTagSuggestion(effectivePart, EHSpiderParser.tagSuggestion2TagList);
-          state.suggestions = tags
-              .map((t) => (
-                    searchText: keyword,
-                    matchStart: keyword.length - lastPart.length,
-                    matchEnd: keyword.length,
-                    tagData: TagData(namespace: t.namespace, key: t.key),
-                    operator: operator,
-                    score: 0.0,
-                    namespaceMatch: t.namespace.contains(effectivePart)
-                        ? (start: t.namespace.indexOf(effectivePart), end: t.namespace.indexOf(effectivePart) + effectivePart.length)
-                        : null,
-                    translatedNamespaceMatch: null,
-                    keyMatch: t.key.contains(effectivePart)
-                        ? (start: t.key.indexOf(effectivePart), end: t.key.indexOf(effectivePart) + effectivePart.length)
-                        : null,
-                    tagNameMatch: null,
-                  ))
-              .toList();
-        }
-      } on DioException catch (e) {
-        log.error('Request tag suggestion failed', e);
-        state.suggestions = [];
-      }
-    }
+    final suggestions = await GallerySearchService.suggestTags(keyword);
+    if (isClosed || state.searchConfig.keyword != keyword) return;
+    state.suggestions = suggestions;
 
     if (state.bodyType == SearchPageBodyType.suggestionAndHistory) {
       updateSafely([suggestionBodyId]);
@@ -269,19 +231,19 @@ mixin SearchPageLogicMixin on BasePageLogic {
     }
 
     log.info('Get galleries data with file search, prevGid:$prevGid, nextGid:$nextGid');
-    return ehRequest.requestGalleryPage(
+    return GallerySearchService.requestPage(
+      config: state.searchConfig,
       prevGid: prevGid,
       nextGid: nextGid,
       seek: seek,
-      url: state.redirectUrl,
-      parser: EHSpiderParser.galleryPage2GalleryPageInfo,
+      redirectUrl: state.redirectUrl,
     );
   }
 
   @override
-  void handleTapGalleryCard(Gallery gallery) async {
+  void handleTapGalleryCard(Gallery gallery, {Uint8List? coverPreview}) {
     state.searchFieldFocusNode.unfocus();
-    super.handleTapGalleryCard(gallery);
+    super.handleTapGalleryCard(gallery, coverPreview: coverPreview);
   }
 
   Future<void> handleTapClearButton() async {
@@ -329,12 +291,7 @@ mixin SearchPageLogicMixin on BasePageLogic {
       return;
     }
 
-    String searchPhrase = state.searchConfig.computeFullKeywords();
-    if (searchPhrase.isEmpty) {
-      return;
-    }
-
-    searchHistoryService.writeHistory(searchPhrase);
+    unawaited(GallerySearchService.recordHistory(state.searchConfig));
   }
 
   void toggleBodyType() {

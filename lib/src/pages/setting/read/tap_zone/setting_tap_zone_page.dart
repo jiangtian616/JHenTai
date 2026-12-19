@@ -61,54 +61,56 @@ class _SettingTapZonePageState extends State<SettingTapZonePage> {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('tapZoneStyle'.tr)),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(top: 16, bottom: 32),
-          children: [
-            _buildSectionTitle('tapZonePreset'.tr),
-            const SizedBox(height: 8),
-            _buildPresetSelector(context),
-            const SizedBox(height: 24),
-            _buildSectionTitle('tapZonePreview'.tr),
-            const SizedBox(height: 8),
-            _buildPreview(context),
-            const SizedBox(height: 24),
-            _buildSectionTitle('tapZoneRatio'.tr),
-            _buildSlider(
-              title: 'tapZoneLeftColumnRatio'.tr,
-              subtitle: '${'tapZoneRightColumnRatio'.tr}: ${_config.rightColumnWidthRatio}%',
-              value: _config.leftColumnWidthRatio,
-              max: 98,
-              onChanged: (v) => _update(
-                _config.copyWith(leftColumnWidthRatio: v, middleColumnWidthRatio: _config.middleColumnWidthRatio.clamp(1, 99 - v)),
-              ),
-            ),
-            _buildSlider(
-              title: 'tapZoneMiddleColumnRatio'.tr,
-              subtitle: '${'tapZoneRightColumnRatio'.tr}: ${_config.rightColumnWidthRatio}%',
-              value: _config.middleColumnWidthRatio,
-              max: 99 - _config.leftColumnWidthRatio,
-              onChanged: (v) => _update(_config.copyWith(middleColumnWidthRatio: v)),
-            ),
-            _buildSlider(
-              title: 'tapZoneTopRowRatio'.tr,
-              subtitle: '${'tapZoneBottomRowRatio'.tr}: ${_config.bottomRowHeightRatio}%',
-              value: _config.topRowHeightRatio,
-              max: 98,
-              onChanged: (v) => _update(
-                _config.copyWith(topRowHeightRatio: v, middleRowHeightRatio: _config.middleRowHeightRatio.clamp(1, 99 - v)),
-              ),
-            ),
-            _buildSlider(
-              title: 'tapZoneMiddleRowRatio'.tr,
-              subtitle: '${'tapZoneBottomRowRatio'.tr}: ${_config.bottomRowHeightRatio}%',
-              value: _config.middleRowHeightRatio,
-              max: 99 - _config.topRowHeightRatio,
-              onChanged: (v) => _update(_config.copyWith(middleRowHeightRatio: v)),
-            ),
-          ],
-        ).withListTileTheme(context),
+        child: Builder(
+            builder: (context) => ListView(
+                  padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(top: 16, bottom: 32)),
+                  children: [
+                    _buildSectionTitle('tapZonePreset'.tr),
+                    const SizedBox(height: 8),
+                    _buildPresetSelector(context),
+                    const SizedBox(height: 24),
+                    _buildSectionTitle('tapZonePreview'.tr),
+                    const SizedBox(height: 8),
+                    _buildPreview(context),
+                    const SizedBox(height: 24),
+                    _buildSectionTitle('tapZoneRatio'.tr),
+                    _buildSlider(
+                      title: 'tapZoneLeftColumnRatio'.tr,
+                      subtitle: '${'tapZoneRightColumnRatio'.tr}: ${_config.rightColumnWidthRatio}%',
+                      value: _config.leftColumnWidthRatio,
+                      max: 98,
+                      onChanged: (v) => _update(
+                        _config.copyWith(leftColumnWidthRatio: v, middleColumnWidthRatio: _config.middleColumnWidthRatio.clamp(1, 99 - v)),
+                      ),
+                    ),
+                    _buildSlider(
+                      title: 'tapZoneMiddleColumnRatio'.tr,
+                      subtitle: '${'tapZoneRightColumnRatio'.tr}: ${_config.rightColumnWidthRatio}%',
+                      value: _config.middleColumnWidthRatio,
+                      max: 99 - _config.leftColumnWidthRatio,
+                      onChanged: (v) => _update(_config.copyWith(middleColumnWidthRatio: v)),
+                    ),
+                    _buildSlider(
+                      title: 'tapZoneTopRowRatio'.tr,
+                      subtitle: '${'tapZoneBottomRowRatio'.tr}: ${_config.bottomRowHeightRatio}%',
+                      value: _config.topRowHeightRatio,
+                      max: 98,
+                      onChanged: (v) => _update(
+                        _config.copyWith(topRowHeightRatio: v, middleRowHeightRatio: _config.middleRowHeightRatio.clamp(1, 99 - v)),
+                      ),
+                    ),
+                    _buildSlider(
+                      title: 'tapZoneMiddleRowRatio'.tr,
+                      subtitle: '${'tapZoneBottomRowRatio'.tr}: ${_config.bottomRowHeightRatio}%',
+                      value: _config.middleRowHeightRatio,
+                      max: 99 - _config.topRowHeightRatio,
+                      onChanged: (v) => _update(_config.copyWith(middleRowHeightRatio: v)),
+                    ),
+                  ],
+                ).withListTileTheme(context)),
       ),
     );
   }

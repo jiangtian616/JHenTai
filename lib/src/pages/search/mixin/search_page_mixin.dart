@@ -1,5 +1,6 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import '../../../widget/native_window_scaffold.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/pages/base/base_page.dart';
@@ -28,7 +29,7 @@ mixin SearchPageMixin<L extends SearchPageLogicMixin, S extends SearchPageStateM
   @override
   S get state;
 
-  List<Widget> buildActionButtons({VisualDensity? visualDensity, double? compactSize, double? spacing}) {
+  List<Widget> buildActionButtons({VisualDensity? visualDensity, double? compactSize, double? spacing, VoidCallback? onMore}) {
     final BoxConstraints? buttonConstraints = compactSize == null ? null : BoxConstraints.tightFor(width: compactSize, height: compactSize);
     final EdgeInsetsGeometry? buttonPadding = compactSize == null ? null : EdgeInsets.zero;
 
@@ -63,7 +64,7 @@ mixin SearchPageMixin<L extends SearchPageLogicMixin, S extends SearchPageStateM
       ),
       IconButton(
         icon: const Icon(Icons.more_vert),
-        onPressed: () => toRoute(Routes.quickSearch),
+        onPressed: onMore ?? () => toRoute(Routes.quickSearch),
         visualDensity: visualDensity,
         constraints: buttonConstraints,
         padding: buttonPadding,
@@ -91,52 +92,53 @@ mixin SearchPageMixin<L extends SearchPageLogicMixin, S extends SearchPageStateM
         height: styleSetting.isInDesktopLayout ? UIConfig.desktopSearchBarHeight : UIConfig.mobileV2SearchBarHeight,
         child: FutureBuilder(
           future: state.searchConfigInitCompleter.future,
-          builder: (_, __) => TextField(
-            focusNode: state.searchFieldFocusNode,
-            textInputAction: TextInputAction.search,
-            controller: TextEditingController.fromValue(
-              TextEditingValue(
-                text: state.searchConfig.keyword ?? '',
-
-                /// make cursor stay at last letter
-                selection: TextSelection.fromPosition(TextPosition(offset: state.searchConfig.keyword?.length ?? 0)),
+          builder: (_, __) {
+            final controller = state.searchFieldController;
+            final keyword = state.searchConfig.keyword ?? '';
+            if (controller.text != keyword) {
+              controller.value = TextEditingValue(text: keyword, selection: TextSelection.collapsed(offset: keyword.length));
+            }
+            return TextField(
+              focusNode: state.searchFieldFocusNode,
+              textInputAction: TextInputAction.search,
+              controller: controller,
+              style: const TextStyle(fontSize: 15),
+              textAlignVertical: TextAlignVertical.center,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'search'.tr,
+                contentPadding: EdgeInsets.zero,
+                labelStyle: const TextStyle(fontSize: 15),
+                floatingLabelStyle: const TextStyle(fontSize: 10),
+                labelText:
+                    state.searchConfig.tags?.isEmpty ?? true ? null : state.searchConfig.computeTagKeywords(withTranslation: false, separator: ' / '),
+                prefixIcon: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(child: const Icon(Icons.search), onTap: logic.handleClearAndRefresh),
+                ),
+                prefixIconConstraints: BoxConstraints(
+                  minHeight: styleSetting.isInDesktopLayout ? UIConfig.desktopSearchBarHeight : UIConfig.mobileV2SearchBarHeight,
+                  minWidth: styleSetting.isInDesktopLayout ? 32 : 52,
+                ),
+                suffixIcon: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(child: const Icon(Icons.cancel), onTap: logic.handleTapClearButton),
+                ),
+                suffixIconConstraints: BoxConstraints(
+                  minHeight: styleSetting.isInDesktopLayout ? UIConfig.desktopSearchBarHeight : UIConfig.mobileV2SearchBarHeight,
+                  minWidth: styleSetting.isInDesktopLayout ? 24 : 40,
+                ),
               ),
-            ),
-            style: const TextStyle(fontSize: 15),
-            textAlignVertical: TextAlignVertical.center,
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'search'.tr,
-              contentPadding: EdgeInsets.zero,
-              labelStyle: const TextStyle(fontSize: 15),
-              floatingLabelStyle: const TextStyle(fontSize: 10),
-              labelText: state.searchConfig.tags?.isEmpty ?? true ? null : state.searchConfig.computeTagKeywords(withTranslation: false, separator: ' / '),
-              prefixIcon: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(child: const Icon(Icons.search), onTap: logic.handleClearAndRefresh),
-              ),
-              prefixIconConstraints: BoxConstraints(
-                minHeight: styleSetting.isInDesktopLayout ? UIConfig.desktopSearchBarHeight : UIConfig.mobileV2SearchBarHeight,
-                minWidth: styleSetting.isInDesktopLayout ? 32 : 52,
-              ),
-              suffixIcon: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(child: const Icon(Icons.cancel), onTap: logic.handleTapClearButton),
-              ),
-              suffixIconConstraints: BoxConstraints(
-                minHeight: styleSetting.isInDesktopLayout ? UIConfig.desktopSearchBarHeight : UIConfig.mobileV2SearchBarHeight,
-                minWidth: styleSetting.isInDesktopLayout ? 24 : 40,
-              ),
-            ),
-            onTap: () {
-              if (state.bodyType == SearchPageBodyType.galleries) {
-                state.hideSearchHistory = false;
-                logic.toggleBodyType();
-              }
-            },
-            onChanged: logic.onInputChanged,
-            onSubmitted: (_) => logic.handleClearAndRefresh(),
-          ),
+              onTap: () {
+                if (state.bodyType == SearchPageBodyType.galleries) {
+                  state.hideSearchHistory = false;
+                  logic.toggleBodyType();
+                }
+              },
+              onChanged: logic.onInputChanged,
+              onSubmitted: (_) => logic.handleClearAndRefresh(),
+            );
+          },
         ),
       ),
     );
@@ -174,6 +176,7 @@ mixin SearchPageMixin<L extends SearchPageLogicMixin, S extends SearchPageStateM
         controller: state.scrollController,
         scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
         slivers: [
+          const NativeHeaderInset(),
           if (searchHistoryService.histories.isNotEmpty) buildSearchHistory(),
           if (searchHistoryService.histories.isNotEmpty) buildButtons(context),
           buildSuggestions(context),
@@ -335,7 +338,8 @@ RichText highlightRawTag(BuildContext context, TagAutoCompletionMatch match, Tex
     );
   }
 
-  bool namespaceTotalMatch = match.namespaceMatch != null && match.namespaceMatch!.start == 0 && match.namespaceMatch!.end == match.tagData.namespace.length;
+  bool namespaceTotalMatch =
+      match.namespaceMatch != null && match.namespaceMatch!.start == 0 && match.namespaceMatch!.end == match.tagData.namespace.length;
   children.add(TextSpan(text: ' : ', style: namespaceTotalMatch ? highlightStyle : style));
 
   if (match.keyMatch == null) {
@@ -357,7 +361,8 @@ RichText highlightRawTag(BuildContext context, TagAutoCompletionMatch match, Tex
   );
 }
 
-RichText highlightTranslatedTag(BuildContext context, TagAutoCompletionMatch match, TextStyle? style, TextStyle? highlightStyle, {bool singleLine = false}) {
+RichText highlightTranslatedTag(BuildContext context, TagAutoCompletionMatch match, TextStyle? style, TextStyle? highlightStyle,
+    {bool singleLine = false}) {
   List<TextSpan> children = <TextSpan>[];
   if (match.tagData.translatedNamespace == null || match.tagData.tagName == null) {
     return RichText(text: TextSpan(children: children));

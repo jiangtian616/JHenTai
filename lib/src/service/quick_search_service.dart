@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart' show IterableExtension;
 import 'dart:collection';
 import 'dart:convert';
 
@@ -44,26 +45,32 @@ class QuickSearchService extends GetxController with JHLifeCircleBeanWithConfigS
   void doAfterBeanReady() {}
 
   Future<void> addQuickSearch(String name, SearchConfig searchConfig) async {
-    if (quickSearchConfigs.containsKey(name)) {
-      toast('sameNameExists'.tr, isShort: false);
-      return;
+    final error = await saveQuickSearch(name, searchConfig);
+    toast(error ?? 'saveSuccess'.tr, isShort: error == null);
+  }
+
+  Future<String?> saveQuickSearch(String name, SearchConfig config, {String? previousName}) async {
+    if (name.trim().isEmpty) return 'pleaseInputValidName'.tr;
+    if (name != previousName && quickSearchConfigs.containsKey(name)) {
+      return 'sameNameExists'.tr;
     }
 
-    Map<String, dynamic> queryParameters = searchConfig.toQueryParameters();
-    for (MapEntry<String, SearchConfig> entry in quickSearchConfigs.entries) {
-      if (mapEquals(entry.value.toQueryParameters(), queryParameters)) {
-        toast('${'sameConfigExists'.tr}: ${entry.key}', isShort: false);
-        return;
-      }
+    if (previousName == null) {
+      final duplicate = quickSearchConfigs.entries.firstWhereOrNull(
+        (entry) => mapEquals(entry.value.toQueryParameters(), config.toQueryParameters()),
+      );
+      if (duplicate != null) return '${'sameConfigExists'.tr}: ${duplicate.key}';
+      quickSearchConfigs[name] = config;
+    } else {
+      if (!quickSearchConfigs.containsKey(previousName)) return 'noData'.tr;
+      quickSearchConfigs = LinkedHashMap.fromEntries(
+        quickSearchConfigs.entries.map((entry) => entry.key == previousName ? MapEntry(name, config) : entry),
+      );
     }
 
-    log.info('Add quick search: $name');
-
-    quickSearchConfigs[name] = searchConfig;
     await saveBeanConfig();
     updateSafely();
-    
-    toast('saveSuccess'.tr);
+    return null;
   }
 
   Future<void> removeQuickSearch(String name) async {
@@ -99,36 +106,14 @@ class QuickSearchService extends GetxController with JHLifeCircleBeanWithConfigS
       return;
     }
 
-    log.info('Update quick search: ${oldConfig.key}');
-    String quickSearchName = result['quickSearchName'];
-    SearchConfig searchConfig = result['searchConfig'];
-
-    if (oldConfig.key != quickSearchName && quickSearchConfigs.containsKey(quickSearchName)) {
-      toast('sameNameExists'.tr);
-      return;
-    }
-
-    /// keep order
-    List<MapEntry<String, SearchConfig>> entries = quickSearchConfigs.entries.toList();
-    int index = entries.indexWhere((e) => e.key == oldConfig.key);
-
-    entries.removeAt(index);
-    if (index == entries.length) {
-      entries.add(MapEntry(quickSearchName, searchConfig));
-    } else {
-      entries.insert(index, MapEntry(quickSearchName, searchConfig));
-    }
-
-    quickSearchConfigs = LinkedHashMap.fromEntries(entries);
-    await saveBeanConfig();
-    updateSafely();
-    
-    toast('updateSuccess'.tr);
+    final error = await saveQuickSearch(
+      result['quickSearchName'],
+      result['searchConfig'],
+      previousName: oldConfig.key,
+    );
+    toast(error ?? 'updateSuccess'.tr);
   }
 }
-
-
-
 
 /// 在 attach 时自动跳回上次记录的偏移量，解决 Drawer 卸载重挂后位置丢失的问题
 class _PersistentScrollController extends ScrollController {

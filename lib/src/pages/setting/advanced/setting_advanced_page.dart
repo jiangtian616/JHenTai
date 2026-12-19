@@ -28,6 +28,7 @@ import '../../../utils/byte_util.dart';
 import '../../../utils/permission_util.dart';
 import '../../../utils/route_util.dart';
 import '../../../widget/eh_config_type_select_dialog.dart';
+import '../../../widget/native_uikit_menu.dart';
 
 class SettingAdvancedPage extends StatefulWidget {
   const SettingAdvancedPage({Key? key}) : super(key: key);
@@ -55,13 +56,47 @@ class _SettingAdvancedPageState extends State<SettingAdvancedPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveUIKitSettings(title: 'advancedSetting'.tr, buildRows: _nativeRows, fallback: _flutterSettings);
+
+  NativeMenuRows _nativeRows(BuildContext context) {
+    final menu = NativeMenuRows()
+      ..toggle('enableLogging', advancedSetting.enableLogging.value, advancedSetting.saveEnableLogging, subtitle: 'needRestart'.tr);
+    if (advancedSetting.enableLogging.isTrue) {
+      menu.toggle('enableVerboseLogging', advancedSetting.enableVerboseLogging.value, advancedSetting.saveEnableVerboseLogging,
+          subtitle: 'needRestart'.tr);
+    }
+    return menu
+      ..item('openLog', trailingIcon: Icons.keyboard_arrow_right, action: () => toRoute(Routes.logList))
+      ..item('clearLogs',
+          subtitle: '$_logSize · ${'longPress2Clear'.tr}',
+          action: _logLoadingState == LoadingState.error ? _loadingLogSize : null,
+          destructiveAction: _clearAndLoadingLogSize)
+      ..item('clearImagesCache',
+          subtitle: '$_imageCacheSize · ${'longPress2Clear'.tr}',
+          action: _imageCacheLoadingState == LoadingState.error ? _getImagesCacheSize : null,
+          destructiveAction: _clearAndLoadingImageCacheSize)
+      ..item('clearPageCache', subtitle: 'longPress2Clear'.tr, destructiveAction: _clearNetworkCache)
+      ..toggle('checkUpdateAfterLaunchingApp', advancedSetting.enableCheckUpdate.value, advancedSetting.saveEnableCheckUpdate)
+      ..toggle('checkClipboard', advancedSetting.enableCheckClipboard.value, advancedSetting.saveEnableCheckClipboard)
+      ..toggle('noImageMode', advancedSetting.inNoImageMode.value, advancedSetting.saveInNoImageMode)
+      ..item('importData',
+          trailingIcon: Icons.keyboard_arrow_right,
+          action: _importDataLoadingState == LoadingState.loading ? null : () => _importData(context))
+      ..item('exportData',
+          trailingIcon: Icons.keyboard_arrow_right,
+          action: _exportDataLoadingState == LoadingState.loading ? null : () => _exportData(context));
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('advancedSetting'.tr)),
       body: Obx(
         () => ListView(
           padding: const EdgeInsets.only(top: 16),
           children: [
+            const NativeHeaderBoxInset(),
             _buildEnableLogging(),
             if (advancedSetting.enableLogging.isTrue) _buildRecordAllLogs().fadeIn(),
             _buildOpenLogs(),
@@ -76,6 +111,7 @@ class _SettingAdvancedPageState extends State<SettingAdvancedPage> {
             _buildInNoImageMode(),
             _buildImportData(context),
             _buildExportData(context),
+            const NativeSettingsFooter(),
           ],
         ).withListTileTheme(context),
       ),
@@ -155,11 +191,13 @@ class _SettingAdvancedPageState extends State<SettingAdvancedPage> {
     return ListTile(
       title: Text('clearPageCache'.tr),
       subtitle: Text('longPress2Clear'.tr),
-      onLongPress: () async {
-        await ehRequest.removeAllCache();
-        toast('clearSuccess'.tr, isCenter: false);
-      },
+      onLongPress: _clearNetworkCache,
     );
+  }
+
+  Future<void> _clearNetworkCache() async {
+    await ehRequest.removeAllCache();
+    toast('clearSuccess'.tr, isCenter: false);
   }
 
   Widget _buildSuperResolution() {

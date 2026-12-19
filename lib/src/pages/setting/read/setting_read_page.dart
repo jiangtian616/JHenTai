@@ -16,6 +16,7 @@ import '../../../service/log.dart';
 import '../../../utils/route_util.dart';
 import '../../../utils/text_input_formatter.dart';
 import '../../../utils/toast_util.dart';
+import '../../../widget/native_uikit_menu.dart';
 import '../../home_page.dart';
 
 class SettingReadPage extends StatelessWidget {
@@ -28,8 +29,91 @@ class SettingReadPage extends StatelessWidget {
   SettingReadPage({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveUIKitSettings(title: 'readSetting'.tr, buildRows: _nativeRows, fallback: _flutterSettings);
+
+  NativeMenuRows _nativeRows(BuildContext context) {
+    final menu = NativeMenuRows()
+      ..switchTile('enableImmersiveMode', _buildEnableImmersiveMode() as SwitchListTile)
+      ..switchTile('keepScreenAwakeWhenReading', _buildKeepScreenAwake() as SwitchListTile)
+      ..switchTile('enableCustomReadBrightness', _buildEnableCustomReadBrightness() as SwitchListTile)
+      ..edit('customBrightness', context, (_) => Obx(_buildCustomReadBrightness),
+          title: 'enableCustomReadBrightness'.tr, subtitle: '${readSetting.customBrightness.value}%')
+      ..switchTile('showThumbnails', _buildShowThumbnails() as SwitchListTile)
+      ..switchTile('showScrollBar', _buildShowScrollBar() as SwitchListTile)
+      ..switchTile('showStatusInfo', _buildShowStatusInfo() as SwitchListTile)
+      ..switchTile('enablePageTurnByVolumeKeys', _buildEnablePageTurnByVolumeKeys() as SwitchListTile)
+      ..switchTile('enablePageTurnAnime', _buildEnablePageTurnAnime() as SwitchListTile)
+      ..switchTile('enableDoubleTapToScaleUp', _buildEnableDoubleTapToScaleUp() as SwitchListTile)
+      ..switchTile('enableTapDragToScaleUp', _buildEnableTapDragToScaleUp() as SwitchListTile)
+      ..switchTile('enableBottomMenu', _buildEnableBottomMenu() as SwitchListTile)
+      ..item('tapZoneStyle',
+          subtitle: 'tapZoneStyleHint'.tr, trailingIcon: Icons.keyboard_arrow_right, action: (_buildTapZoneStyle(context) as ListTile).onTap)
+      ..switchTile('enableImageMaxKilobytes', _buildEnableImageMaxKilobytes() as SwitchListTile);
+    if (readSetting.enableMaxImageKilobyte.isTrue) {
+      menu.edit('imageMaxKilobytes', context, _buildImageMaxKilobytes, subtitle: '${readSetting.maxImageKilobyte.value} KB');
+    }
+    menu
+      ..dropdownTile<DeviceDirection>('deviceOrientation', _buildDeviceDirection() as ListTile)
+      ..switchTile('enableOrientationSpecificReadDirection', _buildEnableOrientationSpecificReadDirection() as SwitchListTile);
+    final separate = readSetting.enableOrientationSpecificReadDirection.isTrue;
+    final portrait = readSetting.portraitReadDirection.value;
+    final landscape = readSetting.landscapeReadDirection.value;
+    if (separate) {
+      menu
+        ..dropdownTile<ReadDirection>('portraitReadDirection', _buildPortraitReadDirection() as ListTile)
+        ..dropdownTile<ReadDirection>('landscapeReadDirection', _buildLandscapeReadDirection() as ListTile);
+    } else {
+      menu.dropdownTile<ReadDirection>('readDirection', _buildReadDirection() as ListTile);
+    }
+    menu.switchTile('autoDetectWebtoon', _buildAutoDetectWebtoon() as SwitchListTile);
+    const vertical = ReadDirection.top2bottomList;
+    if (separate ? portrait == vertical || landscape == vertical : readSetting.readDirection.value == vertical) {
+      menu.toggle('notchOptimization', readSetting.notchOptimization.value, readSetting.saveNotchOptimization,
+          subtitle: 'notchOptimizationHint'.tr);
+    }
+    if (separate) {
+      if (portrait == vertical) menu.edit('portraitImageRegionWidthRatio', context, _buildPortraitImageRegionWidthRatio);
+      if (landscape == vertical) menu.edit('landscapeImageRegionWidthRatio', context, _buildLandscapeImageRegionWidthRatio);
+    } else if (readSetting.readDirection.value == vertical) {
+      menu.edit('imageRegionWidthRatio', context, _buildImageRegionWidthRatio);
+    }
+    if (readSetting.isInListReadDirection) {
+      const distances = [0, 1, 2, 3, 5, 8, 10];
+      final unit = 'ScreenHeight'.tr;
+      final choices = [for (final distance in distances) (distance, '$distance $unit', true)];
+      menu
+        ..choose('preloadDistanceInOnlineMode', readSetting.preloadDistance.value, choices, readSetting.savePreloadDistance)
+        ..choose('preloadDistanceInLocalMode', readSetting.preloadDistanceLocal.value, choices, readSetting.savePreloadDistanceLocal);
+    }
+    if (!readSetting.isEveryInListReadDirection) {
+      menu
+        ..dropdownTile<int>('preloadPageCount', _buildPreloadPageCount() as ListTile)
+        ..dropdownTile<int>('preloadPageCountInLocalMode', _buildPreloadPageCountInLocalMode() as ListTile);
+    }
+    const doublePage = {ReadDirection.left2rightDoubleColumn, ReadDirection.right2leftDoubleColumn};
+    if (separate) {
+      if (doublePage.contains(portrait)) {
+        menu.switchTile('portraitDisplayFirstPageAlone', _buildPortraitDisplayFirstPageAlone() as SwitchListTile);
+      }
+      if (doublePage.contains(landscape)) {
+        menu.switchTile('landscapeDisplayFirstPageAlone', _buildLandscapeDisplayFirstPageAlone() as SwitchListTile);
+      }
+    } else if (readSetting.isInDoubleColumnReadDirection) {
+      menu.switchTile('displayFirstPageAloneGlobally', _buildDisplayFirstPageAlone() as SwitchListTile);
+    }
+    if (readSetting.isInListReadDirection) {
+      menu
+        ..dropdownTile<AutoModeStyle>('autoModeStyle', _buildAutoModeStyle() as ListTile)
+        ..dropdownTile<TurnPageMode>('turnPageMode', _buildTurnPageMode() as ListTile);
+    }
+    menu.dropdownTile<int>('spaceBetweenImages', (_buildImageSpace() as Container).child! as ListTile);
+    return menu;
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('readSetting'.tr)),
       body: Obx(
             () =>
@@ -37,6 +121,7 @@ class SettingReadPage extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.only(top: 16),
                 children: [
+                  const NativeHeaderBoxInset(),
                   if (GetPlatform.isMobile || GetPlatform.isWindows) _buildEnableImmersiveMode().center(),
                   _buildKeepScreenAwake().center(),
                   if (GetPlatform.isMobile) _buildEnableCustomReadBrightness().center(),
@@ -93,6 +178,7 @@ class SettingReadPage extends StatelessWidget {
                   if (readSetting.isInListReadDirection) _buildAutoModeStyle().fadeIn(const Key('autoModeStyle')).center(),
                   if (readSetting.isInListReadDirection) _buildTurnPageMode().fadeIn(const Key('turnPageMode')).center(),
                   _buildImageSpace().center(),
+                  const NativeSettingsFooter(),
                 ],
               ).withListTileTheme(context),
             ),

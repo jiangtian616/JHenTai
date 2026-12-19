@@ -156,8 +156,10 @@ class Routes {
     ),
     EHPage(
       name: read,
+      fullWidthBack: false,
       page: () => ReadPage(),
       transition: defaultTransition,
+      showCupertinoParallax: false,
       side: Side.fullScreen,
     ),
     EHPage(
@@ -191,6 +193,7 @@ class Routes {
     ),
     EHPage(
       name: imagePage,
+      fullWidthBack: false,
       page: () => GalleryImagePage(),
       transition: defaultTransition,
     ),
@@ -256,12 +259,15 @@ class Routes {
     ),
     EHPage(
       name: singleImagePage,
+      fullWidthBack: false,
       page: () => const SingleImagePage().withEscOrFifthButton2BackRightRoute(),
       transition: Transition.noTransition,
+      showCupertinoParallax: false,
       offAllBefore: false,
     ),
     EHPage(
       name: webview,
+      fullWidthBack: false,
       page: () => const WebviewPage(),
       transition: defaultTransition,
       offAllBefore: false,

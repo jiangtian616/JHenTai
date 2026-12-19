@@ -14,6 +14,8 @@ class HistoryService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean
 
   static const int pageSize = 100;
 
+  int revision = 0;
+
   @override
   Future<void> doInitBean() async {}
 
@@ -27,7 +29,18 @@ class HistoryService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean
 
   Future<List<GalleryHistoryModel>> getByPageIndex(int pageIndex) async {
     List<GalleryHistoryV2Data> historys = await GalleryHistoryDao.selectByPageIndex(pageIndex, pageSize);
-    return historys.map<GalleryHistoryModel>((h) => GalleryHistoryModel.fromJson(jsonDecode(h.jsonBody))).toList();
+    final result = <GalleryHistoryModel>[];
+    for (final h in historys) {
+      try {
+        final decoded = jsonDecode(h.jsonBody);
+        if (decoded is Map) {
+          result.add(GalleryHistoryModel.fromJson(Map<String, dynamic>.from(decoded)));
+        }
+      } catch (e, s) {
+        log.error('Parse history failed for gid=${h.gid}', e, s);
+      }
+    }
+    return result;
   }
 
   Future<List<GalleryHistoryV2Data>> getLatest10000RawHistory() async {
@@ -45,6 +58,7 @@ class HistoryService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean
           lastReadTime: DateTime.now().toString(),
         ),
       );
+      revision++;
     } on Exception catch (e) {
       log.error('Record history failed!', e);
     }
@@ -58,6 +72,7 @@ class HistoryService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean
         await GalleryHistoryDao.batchReplaceHistory(partition);
         await Future.delayed(const Duration(milliseconds: 200));
       }
+      revision++;
     } on Exception catch (e) {
       log.error('Record history failed!', e);
     }
@@ -66,11 +81,19 @@ class HistoryService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean
   Future<bool> delete(int gid) async {
     log.info('Delete history: $gid');
 
-    return await GalleryHistoryDao.deleteHistory(gid) > 0;
+    final deleted = await GalleryHistoryDao.deleteHistory(gid) > 0;
+    if (deleted) {
+      revision++;
+    }
+    return deleted;
   }
 
   Future<bool> deleteAll() async {
     log.info('Delete all historys');
-    return await GalleryHistoryDao.deleteAllHistory() > 0;
+    final deleted = await GalleryHistoryDao.deleteAllHistory() > 0;
+    if (deleted) {
+      revision++;
+    }
+    return deleted;
   }
 }

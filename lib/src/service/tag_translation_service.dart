@@ -142,6 +142,7 @@ class TagTranslationService with JHLifeCircleBeanErrorCatch implements JHLifeCir
 
     /// save
     timeStamp.value = null;
+    _translationCache.clear();
     await appDb.transaction(() async {
       await TagDao.deleteAllTags();
       for (TagData tag in tagList) {
@@ -169,23 +170,66 @@ class TagTranslationService with JHLifeCircleBeanErrorCatch implements JHLifeCir
     log.info('Update tag translation database success, timestamp: $timeStamp');
   }
 
+  final Map<String, TagData?> _translationCache = {};
+
+  String _cacheKey(String namespace, String key) => '$namespace\u0000$key';
+
+  Future<void> _warmTranslationCache(Map<String, Set<String>> missingByNamespace) async {
+    if (missingByNamespace.isEmpty) {
+      return;
+    }
+    await Future.wait(missingByNamespace.entries.map((entry) async {
+      final namespace = entry.key;
+      final keys = entry.value;
+      final rows = await TagDao.selectTagsByNamespaceAndKeys(namespace, keys);
+      final found = <String, TagData>{};
+      for (final row in rows) {
+        found.putIfAbsent(row.key, () => row);
+      }
+      for (final key in keys) {
+        _translationCache[_cacheKey(namespace, key)] = found[key];
+      }
+    }));
+  }
+
+  /// Batch translate tags across multiple galleries using in-memory cache + per-namespace IN queries.
+  Future<void> translateGalleriesTagsIfNeeded(Iterable<LinkedHashMap<String, List<GalleryTag>>> tagMaps) async {
+    if (!isReady) {
+      return;
+    }
+
+    final missing = <String, Set<String>>{};
+    for (final tags in tagMaps) {
+      tags.forEach((namespace, list) {
+        for (final tag in list) {
+          final k = _cacheKey(namespace, tag.tagData.key);
+          if (!_translationCache.containsKey(k)) {
+            missing.putIfAbsent(namespace, () => <String>{}).add(tag.tagData.key);
+          }
+        }
+      });
+    }
+
+    await _warmTranslationCache(missing);
+
+    for (final tags in tagMaps) {
+      tags.forEach((namespace, list) {
+        for (final tag in list) {
+          final translated = _translationCache[_cacheKey(namespace, tag.tagData.key)];
+          if (translated != null) {
+            tag.tagData = translated;
+          }
+        }
+      });
+    }
+  }
+
   /// won't translate keys
   Future<void> translateTagsIfNeeded(LinkedHashMap<String, List<GalleryTag>> tags) async {
     if (!isReady) {
       return;
     }
-
-    List<Future> futures = [];
-
-    tags.forEach((namespace, tags) {
-      for (GalleryTag tag in tags) {
-        futures.add(
-          getTagTranslation(namespace, tag.tagData.key).then((TagData? value) => tag.tagData = value ?? tag.tagData),
-        );
-      }
-    });
-
-    await Future.wait(futures);
+    await translateGalleriesTagsIfNeeded([tags]);
   }
 
   Future<List<TagData>> translateTagDatasIfNeeded(List<TagData> tags) async {
@@ -193,14 +237,27 @@ class TagTranslationService with JHLifeCircleBeanErrorCatch implements JHLifeCir
       return [];
     }
 
-    List<Future<TagData>> futures = tags.map((tag) => getTagTranslation(tag.namespace, tag.key).then((value) => value ?? tag)).toList();
-    List<TagData> translatedTagDatas = await Future.wait(futures);
-    return translatedTagDatas.toList();
+    final missing = <String, Set<String>>{};
+    for (final tag in tags) {
+      final k = _cacheKey(tag.namespace, tag.key);
+      if (!_translationCache.containsKey(k)) {
+        missing.putIfAbsent(tag.namespace, () => <String>{}).add(tag.key);
+      }
+    }
+    await _warmTranslationCache(missing);
+
+    return tags.map((tag) => _translationCache[_cacheKey(tag.namespace, tag.key)] ?? tag).toList();
   }
 
   Future<TagData?> getTagTranslation(String namespace, String key) async {
+    final k = _cacheKey(namespace, key);
+    if (_translationCache.containsKey(k)) {
+      return _translationCache[k];
+    }
     List<TagData> list = await TagDao.selectTagByNamespaceAndKey(namespace, key);
-    return list.isNotEmpty ? list.first : null;
+    final result = list.isNotEmpty ? list.first : null;
+    _translationCache[k] = result;
+    return result;
   }
 
   Future<List<TagAutoCompletionMatch>> searchTags(String searchText, {int? limit}) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:blur/blur.dart';
@@ -12,6 +13,7 @@ import '../routes/routes.dart';
 import '../setting/security_setting.dart';
 import '../setting/style_setting.dart';
 import '../service/log.dart';
+import '../service/native_browse_service.dart';
 import '../utils/route_util.dart';
 
 typedef DidChangePlatformBrightnessCallback = void Function();
@@ -162,35 +164,33 @@ class _AppManagerState extends State<AppManager> with WidgetsBindingObserver {
     }
 
     if ((securitySetting.enableAuthOnResume.isTrue || securitySetting.enableBlur.isTrue) && !inBlur && !isRouteAtTop(Routes.lock)) {
-      setState(() => inBlur = true);
+      _setBlur(true);
     }
   }
 
   void _onResume() {
     log.debug('App is shown');
+    final inactiveSince = lastInactiveTime;
+    lastInactiveTime = null;
+    if (!inBlur) return;
 
-    if (!inBlur) {
-      return;
-    }
-
-    if (securitySetting.enableBlur.isFalse) {
-      return;
-    }
-
-    if (securitySetting.enableAuthOnResume.isFalse) {
-      setState(() => inBlur = false);
-      return;
-    }
-
-    if ((securitySetting.enablePasswordAuth.isTrue || securitySetting.enableBiometricAuth.isTrue) &&
-        DateTime.now().difference(lastInactiveTime!).inSeconds >= 3) {
+    final shouldLock = securitySetting.enableAuthOnResume.isTrue &&
+        (securitySetting.enablePasswordAuth.isTrue || securitySetting.enableBiometricAuth.isTrue) &&
+        inactiveSince != null && DateTime.now().difference(inactiveSince).inSeconds >= 3;
+    if (shouldLock) {
       toRoute(Routes.lock);
-      Future.delayed(const Duration(milliseconds: 300), () => setState(() => inBlur = false));
-      lastInactiveTime = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setBlur(false);
+      });
     } else {
-      setState(() => inBlur = false);
-      return;
+      _setBlur(false);
     }
+  }
+
+  void _setBlur(bool value) {
+    if (inBlur == value) return;
+    setState(() => inBlur = value);
+    unawaited(NativeBrowseService.setFlutterCover(privacy: value));
   }
 
   /// for Android, blur is invalid when switch app to background(app is still clearly visible in switcher),

@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -36,8 +37,43 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AdaptiveUIKitSettings(
+        title: 'archiveBotSettings'.tr,
+        buildRows: (_) {
+          final menu = NativeMenuRows()
+            ..item('apiSetting',
+                subtitle: archiveBotSetting.apiKey.value == null
+                    ? 'apiKeyHint'.tr
+                    : '••••••••',
+                trailingIcon: Icons.keyboard_arrow_right,
+                action: _showApiKeyDialog);
+          if (archiveBotSetting.isReady) {
+            final balance = _balance.value;
+            menu.item('currentBalance',
+                subtitle: balance == null ? null : '$balance GP',
+                trailingIcon: _balanceState == LoadingState.error
+                    ? Icons.error_outline
+                    : Icons.refresh,
+                action: _checkBalance);
+            if (archiveBotSetting.botType.value.supportsCheckIn) {
+              menu.item('dailyCheckin',
+                  trailingIcon: switch (_checkinState) {
+                    LoadingState.success => Icons.check,
+                    LoadingState.error => Icons.error_outline,
+                    LoadingState.loading => Icons.hourglass_empty,
+                    _ => Icons.keyboard_arrow_right,
+                  },
+                  action: _checkin);
+            }
+          }
+          return menu;
+        },
+        fallback: _flutterSettings,
+      );
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('archiveBotSettings'.tr),
@@ -46,9 +82,13 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.only(top: 16),
         children: [
+          const NativeHeaderBoxInset(),
           _buildApiKeySetting(),
           if (archiveBotSetting.isReady) _buildBalance(),
-          if (archiveBotSetting.isReady && archiveBotSetting.botType.value.supportsCheckIn) _buildCheckin(),
+          if (archiveBotSetting.isReady &&
+              archiveBotSetting.botType.value.supportsCheckIn)
+            _buildCheckin(),
+          const NativeSettingsFooter(),
         ],
       ).withListTileTheme(context),
     );
@@ -57,7 +97,9 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
   Widget _buildApiKeySetting() {
     return ListTile(
       title: Text('apiSetting'.tr),
-      subtitle: Text(archiveBotSetting.apiKey.value == null ? 'apiKeyHint'.tr : archiveBotSetting.apiKey.value.toString()),
+      subtitle: Text(archiveBotSetting.apiKey.value == null
+          ? 'apiKeyHint'.tr
+          : archiveBotSetting.apiKey.value.toString()),
       trailing: const Icon(Icons.keyboard_arrow_right),
       onTap: _showApiKeyDialog,
     );
@@ -72,7 +114,8 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
           LoadingStateIndicator(
             loadingState: _balanceState,
             useCupertinoIndicator: true,
-            successWidgetBuilder: () => Text(_balance.value == null ? '' : '${_balance.value} GP'),
+            successWidgetBuilder: () =>
+                Text(_balance.value == null ? '' : '${_balance.value} GP'),
             errorWidgetBuilder: () => const Icon(Icons.error_outline),
           ),
         ],
@@ -138,7 +181,8 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
       if (response.isSuccess) {
         setStateSafely(() {
           _balanceState = LoadingState.success;
-          _balance.value = archiveBotSetting.botType.value.parseBalance(response.data).gp;
+          _balance.value =
+              archiveBotSetting.botType.value.parseBalance(response.data).gp;
         });
       } else {
         snack('checkBalanceFailed'.tr, response.errorMessage);
@@ -176,12 +220,16 @@ class _ArchiveBotSettingsPageState extends State<ArchiveBotSettingsPage> {
       );
       log.info('Checkin response: $response');
       if (response.isSuccess) {
-        final checkInVO = archiveBotSetting.botType.value.parseCheckIn(response.data);
+        final checkInVO =
+            archiveBotSetting.botType.value.parseCheckIn(response.data);
         setStateSafely(() {
           _checkinState = LoadingState.success;
           _balance.value = checkInVO.currentGP;
         });
-        snack('checkInSuccess'.tr, 'checkInSuccessHint'.trArgs([checkInVO.getGP.toString(), checkInVO.currentGP.toString()]));
+        snack(
+            'checkInSuccess'.tr,
+            'checkInSuccessHint'.trArgs(
+                [checkInVO.getGP.toString(), checkInVO.currentGP.toString()]));
       } else {
         snack('checkInFailed'.tr, response.errorMessage);
         setStateSafely(() => _checkinState = LoadingState.error);

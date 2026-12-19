@@ -9,9 +9,14 @@ import '../model/search_config.dart';
 import '../pages/search/desktop/desktop_search_page_logic.dart';
 import '../pages/search/mobile_v2/search_page_mobile_v2_logic.dart';
 import '../routes/routes.dart';
+import '../service/gallery_search_service.dart';
 import '../setting/preference_setting.dart';
 import '../setting/style_setting.dart';
 import '../widget/eh_search_config_dialog.dart';
+
+void openMobileSearch({NewSearchArgument? search, bool allowDuplicate = false}) {
+  toRoute(Routes.mobileV2Search, arguments: search, preventDuplicates: !allowDuplicate);
+}
 
 Future<void> newSearch({String? keyword, SearchConfig? rewriteSearchConfig, bool forceNewRoute = false}) async {
   assert(keyword != null || rewriteSearchConfig != null);
@@ -27,65 +32,41 @@ Future<void> newSearch({String? keyword, SearchConfig? rewriteSearchConfig, bool
         desktopSearchPageLogic.addNewTab(keyword: keyword, rewriteSearchConfig: rewriteSearchConfig);
       } else {
         await desktopSearchPageLogic.currentTabLogic.state.searchConfigInitCompleter.future;
-        if (rewriteSearchConfig != null) {
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig = rewriteSearchConfig;
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.inheritAll) {
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig.keyword = keyword;
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.inheritPartially) {
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig.keyword = keyword;
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig.tags?.clear();
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig.language = null;
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig.enableAllCategories();
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.none) {
-          desktopSearchPageLogic.currentTabLogic.state.searchConfig = SearchConfig(keyword: keyword);
-        }
+        final state = desktopSearchPageLogic.currentTabLogic.state;
+        state.searchConfig = GallerySearchService.resolve(
+          state.searchConfig,
+          keyword: keyword,
+          behaviour: preferenceSetting.searchBehaviour.value,
+          preset: rewriteSearchConfig,
+          clearTagsForPartialSearch: true,
+        );
         desktopSearchPageLogic.handleClearAndRefresh();
       }
       return;
     case LayoutMode.mobileV2:
     case LayoutMode.tabletV2:
-      if (SearchPageMobileV2Logic.current == null) {
-        toRoute(
-          Routes.mobileV2Search,
-          arguments: NewSearchArgument(
-            keyword: keyword,
-            keywordSearchBehaviour: preferenceSetting.searchBehaviour.value,
-            rewriteSearchConfig: rewriteSearchConfig,
-          ),
+      final activeSearch = SearchPageMobileV2Logic.current;
+      if (activeSearch != null && isRouteAtTop(Routes.mobileV2Search) && !forceNewRoute) {
+        if (activeSearch.state.loadingState == LoadingState.loading) return;
+        await activeSearch.state.searchConfigInitCompleter.future;
+        activeSearch.state.searchConfig = GallerySearchService.resolve(
+          activeSearch.state.searchConfig,
+          keyword: keyword,
+          behaviour: preferenceSetting.searchBehaviour.value,
+          preset: rewriteSearchConfig,
+          clearTagsForPartialSearch: true,
         );
+        activeSearch.handleClearAndRefresh();
         return;
       }
 
-      if (SearchPageMobileV2Logic.current!.state.loadingState == LoadingState.loading) {
-        return;
-      }
-
-      if (isRouteAtTop(Routes.mobileV2Search) && !forceNewRoute) {
-        await SearchPageMobileV2Logic.current!.state.searchConfigInitCompleter.future;
-        if (rewriteSearchConfig != null) {
-          SearchPageMobileV2Logic.current!.state.searchConfig = rewriteSearchConfig;
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.inheritAll) {
-          SearchPageMobileV2Logic.current!.state.searchConfig.keyword = keyword;
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.inheritPartially) {
-          SearchPageMobileV2Logic.current!.state.searchConfig.keyword = keyword;
-          SearchPageMobileV2Logic.current!.state.searchConfig.tags?.clear();
-          SearchPageMobileV2Logic.current!.state.searchConfig.language = null;
-          SearchPageMobileV2Logic.current!.state.searchConfig.enableAllCategories();
-        } else if (preferenceSetting.searchBehaviour.value == SearchBehaviour.none) {
-          SearchPageMobileV2Logic.current!.state.searchConfig = SearchConfig(keyword: keyword);
-        }
-        SearchPageMobileV2Logic.current!.handleClearAndRefresh();
-        return;
-      }
-
-      toRoute(
-        Routes.mobileV2Search,
-        arguments: NewSearchArgument(
+      openMobileSearch(
+        search: NewSearchArgument(
           keyword: keyword,
           keywordSearchBehaviour: preferenceSetting.searchBehaviour.value,
           rewriteSearchConfig: rewriteSearchConfig,
         ),
-        preventDuplicates: false,
+        allowDuplicate: activeSearch != null,
       );
       return;
     default:

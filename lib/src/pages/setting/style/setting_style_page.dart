@@ -7,21 +7,38 @@ import 'package:jhentai/src/setting/style_setting.dart';
 
 import '../../../model/jh_layout.dart';
 import '../../../routes/routes.dart';
+import '../../../service/native_browse_service.dart';
+import '../../../utils/native_window_geometry.dart';
 import '../../../utils/route_util.dart';
+import '../../../widget/native_uikit_menu.dart';
+
+part 'native_style_page.dart';
 
 class SettingStylePage extends StatelessWidget {
   const SettingStylePage({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    return AdaptiveUIKitSettings(title: 'styleSetting'.tr, buildRows: _nativeStyleRows, fallback: _flutterSettings);
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('styleSetting'.tr)),
       body: Obx(
         () => ListView(
           padding: const EdgeInsets.only(top: 16),
           children: [
+            const NativeHeaderBoxInset(),
             _buildBrightness(),
             _buildThemeColor(),
+            SwitchListTile(
+              title: Text('pureBlackBackground'.tr),
+              subtitle: Text('pureBlackBackgroundDescription'.tr),
+              value: styleSetting.pureBlackBackground.value,
+              onChanged: styleSetting.savePureBlackBackground,
+            ),
             _buildListMode(),
             if (styleSetting.isInWaterFlowListMode) _buildCrossAxisCountInWaterFallFlow().fadeIn(),
             _buildPageListMode(),
@@ -29,7 +46,15 @@ class SettingStylePage extends StatelessWidget {
             _buildCrossAxisCountInGridDownloadPageForGallery(),
             _buildCrossAxisCountInDetailPage(),
             if (!styleSetting.isInWaterFlowListMode) _buildMoveCover2RightSide().fadeIn(),
-            _buildLayout(context),
+            if (!NativeBrowseService.isActive) _buildLayout(context),
+            if (NativeWindowGeometryScope.geometryOf(context)?.supportsLiquidGlass == true)
+              SwitchListTile(
+                title: Text('dashboardLiquidGlass'.tr),
+                subtitle: Text('dashboardLiquidGlassDescription'.tr),
+                value: styleSetting.dashboardLiquidGlass.value,
+                onChanged: styleSetting.saveDashboardLiquidGlass,
+              ),
+            const NativeSettingsFooter(),
           ],
         ).withListTileTheme(context),
       ),
@@ -191,7 +216,8 @@ class SettingStylePage extends StatelessWidget {
         items: JHLayout.allLayouts
             .map((e) => DropdownMenuItem(
                   enabled: e.isSupported(),
-                  child: Text(e.name, style: e.isSupported() ? null : TextStyle(color: UIConfig.settingPageLayoutSelectorUnSupportColor(context))),
+                  child: Text(e.name,
+                      style: e.isSupported() ? null : TextStyle(color: UIConfig.settingPageLayoutSelectorUnSupportColor(context))),
                   value: e.mode,
                 ))
             .toList(),

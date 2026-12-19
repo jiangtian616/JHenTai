@@ -9,9 +9,10 @@ import 'package:jhentai/src/setting/preference_setting.dart';
 import 'package:jhentai/src/utils/route_util.dart';
 import 'package:jhentai/src/utils/uuid_util.dart';
 
-import '../../../service/quick_search_service.dart';
 import '../../../setting/style_setting.dart';
 import '../../../widget/scroll_body_safe_area.dart';
+import '../../../widget/native_glass_rail.dart';
+import '../../../utils/native_window_geometry.dart';
 import '../../base/base_page.dart';
 import '../mixin/search_page_mixin.dart';
 import '../mixin/search_page_state_mixin.dart';
@@ -34,39 +35,87 @@ class SearchPageMobileV2 extends BasePage<SearchPageMobileV2Logic, SearchPageMob
 
   @override
   Widget build(BuildContext context) {
+    logic.initializeRoute(ModalRoute.settingsOf(context)?.arguments);
     return GetBuilder<SearchPageMobileV2Logic>(
       global: false,
       init: logic,
-      builder: (_) => Obx(
-        () => NativeWindowScaffold(
-          scaffoldKey: scaffoldKey,
-          appBar: buildAppBar(context),
-          drawerEdgeDragWidth: preferenceSetting.drawerGestureEdgeWidth.value.toDouble(),
-          endDrawer: Drawer(width: 278, child: QuickSearchPage(scrollController: quickSearchService.drawerScrollController)),
-          endDrawerEnableOpenDragGesture: preferenceSetting.enableQuickSearchDrawerGesture.isTrue,
-          body: ScrollBodySafeArea(extendToBottom: styleSetting.isInTabletLayout, child: buildBody(context)),
-          floatingActionButton: buildFloatingActionButton(),
-          resizeToAvoidBottomInset: false,
+      builder: (_) => NativeGlassRail(
+        buttons: [
+          GlassRailButton('back', 'arrow.left', 'back'.tr, _back, icon: Icons.arrow_back, onLongPress: backFromSearchToHome),
+          GlassRailButton(
+            'toggle',
+            state.bodyType == SearchPageBodyType.galleries ? 'magnifyingglass' : 'photo',
+            'search'.tr,
+            logic.toggleBodyType,
+            icon: state.bodyType == SearchPageBodyType.galleries ? Icons.search : Icons.image_outlined,
+          ),
+          GlassRailButton('attachment', 'paperclip', 'image'.tr, logic.handleFileSearch, icon: Icons.attach_file),
+          GlassRailButton('jump', 'calendar.badge.clock', 'jump'.tr, logic.handleTapJumpButton, icon: Icons.calendar_month),
+          GlassRailButton('filter', 'line.3.horizontal.decrease', 'filter'.tr, logic.handleTapFilterButton, icon: Icons.filter_alt_outlined),
+          GlassRailButton('more', 'ellipsis', 'quickSearch'.tr, _openQuickSearch, icon: Icons.more_vert),
+        ],
+        builder: (context, useRail) => SearchEntrance(
+          builder: (context, entered) => Obx(() {
+            final eligible = usesNativeList(context);
+            final native = entered && eligible && state.bodyType == SearchPageBodyType.galleries && state.hasSearched;
+            return NativeWindowScaffold(
+              scaffoldKey: scaffoldKey,
+              appBar: buildAppBar(context, useRail: useRail),
+              scrollsUnderHeader: true,
+              avoidBodyRight: !native,
+              drawerEdgeDragWidth: preferenceSetting.drawerGestureEdgeWidth.value.toDouble(),
+              endDrawer: const QuickSearchDrawer(),
+              endDrawerEnableOpenDragGesture: preferenceSetting.enableQuickSearchDrawerGesture.isTrue,
+              body: ScrollBodySafeArea(
+                extendToBottom: styleSetting.isInTabletLayout,
+                extendToRight: native,
+                child: entered || !eligible
+                    ? buildBody(context)
+                    : logic.initialSearchPending || state.hasSearched
+                        ? const Center(child: CircularProgressIndicator())
+                        : const SizedBox.expand(),
+              ),
+              floatingActionButton: buildFloatingActionButton(),
+              resizeToAvoidBottomInset: false,
+            );
+          }),
         ),
       ),
     );
   }
 
+  void _back() => backRoute(currentRoute: Routes.mobileV2Search);
+
+  void _openQuickSearch() {
+    state.searchFieldFocusNode.unfocus();
+    scaffoldKey.currentState?.openEndDrawer();
+  }
+
   @override
-  AppBar? buildAppBar(BuildContext context) {
+  AppBar? buildAppBar(BuildContext context, {bool useRail = false}) {
+    final geometry = NativeWindowGeometryScope.geometryOf(context);
+    final compactHeader = useRail && geometry?.isDuoDevice == true;
+    // The cover camera ends at about y=66 in Duo's logical display coordinates.
+    // UIKit's public status rectangle does not describe the camera cutout.
+    const coverCameraBottom = 66.0;
     return AppBar(
-      leading: GestureDetector(
-        child: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => backRoute(currentRoute: Routes.mobileV2Search),
-        ),
-        onLongPress: () => untilRoute(currentRoute: Routes.mobileV2Search, predicate: (route) => route.isFirst),
-      ),
-      title: state.totalCount == null ? null : Text(state.totalCount!.toPrintString()),
+      toolbarHeight: compactHeader ? coverCameraBottom - geometry!.pageTopInset - UIConfig.mobileV2SearchBarHeight : null,
+      automaticallyImplyLeading: !useRail,
+      automaticallyImplyActions: !useRail,
+      leading: useRail
+          ? null
+          : GestureDetector(
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _back,
+              ),
+              onLongPress: backFromSearchToHome,
+            ),
+      title: state.totalCount == null ? null : Text(state.totalCount!.toPrintString(), maxLines: 1, overflow: TextOverflow.ellipsis),
       titleSpacing: 0,
-      titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 16),
+      titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: compactHeader ? 13 : 16),
       bottom: PreferredSize(child: buildSearchField(), preferredSize: const Size(double.infinity, UIConfig.mobileV2SearchBarHeight)),
-      actions: buildActionButtons(visualDensity: const VisualDensity(horizontal: -4)),
+      actions: useRail ? null : buildActionButtons(visualDensity: const VisualDensity(horizontal: -4), onMore: _openQuickSearch),
     );
   }
 
@@ -81,8 +130,14 @@ class SearchPageMobileV2 extends BasePage<SearchPageMobileV2Logic, SearchPageMob
             init: logic,
             builder: (_) => state.inputGalleryUrl == null && state.inputGalleryImagePageUrl == null
                 ? Expanded(child: buildSuggestionAndHistoryBody(context))
-                : buildOpenGalleryArea(),
+                : Builder(
+                    builder: (context) => Padding(
+                          padding: NativeHeaderInset.paddingOf(context),
+                          child: buildOpenGalleryArea(),
+                        )),
           )
+        else if (logic.initialSearchPending)
+          const Expanded(child: Center(child: CircularProgressIndicator()))
         else if (state.hasSearched)
           Expanded(
             child: GetBuilder<SearchPageMobileV2Logic>(
@@ -95,4 +150,50 @@ class SearchPageMobileV2 extends BasePage<SearchPageMobileV2Logic, SearchPageMob
       ],
     );
   }
+}
+
+/// Mount history and the UIKit results after the incoming route finishes.
+/// Query preparation and the toolbar can run as soon as the route starts.
+class SearchEntrance extends StatefulWidget {
+  const SearchEntrance({super.key, required this.builder});
+  final Widget Function(BuildContext context, bool entered) builder;
+
+  @override
+  State<SearchEntrance> createState() => _SearchEntranceState();
+}
+
+class _SearchEntranceState extends State<SearchEntrance> {
+  ModalRoute<dynamic>? _route;
+  Animation<double>? _animation;
+  bool _entered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (identical(_route, route) && (_animation != null || _entered)) return;
+    _animation?.removeStatusListener(_animationChanged);
+    _route = route;
+    _animation = route?.animation;
+    _entered = route == null || (_animation?.isCompleted != false && !route.offstage);
+    if (!_entered) _animation?.addStatusListener(_animationChanged);
+  }
+
+  void _animationChanged(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _entered) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _entered || _animation?.isCompleted != true || _route?.offstage == true) return;
+      _animation!.removeStatusListener(_animationChanged);
+      setState(() => _entered = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _animation?.removeStatusListener(_animationChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _entered);
 }

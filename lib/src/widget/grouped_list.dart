@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'native_window_scaffold.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/widget/fade_slide_widget.dart';
@@ -149,7 +150,7 @@ class _GroupedListState<G, E> extends State<GroupedList<G, E>> {
       child: CustomScrollView(
         controller: scrollController,
         scrollCacheExtent: ScrollCacheExtent.pixels(200),
-        slivers: _buildSlivers(context),
+        slivers: [const NativeHeaderInset(), ..._buildSlivers(context)],
       ),
     );
   }

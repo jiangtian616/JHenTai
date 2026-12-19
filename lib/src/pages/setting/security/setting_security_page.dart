@@ -5,23 +5,51 @@ import 'package:jhentai/src/extension/widget_extension.dart';
 import 'package:jhentai/src/setting/security_setting.dart';
 import 'package:jhentai/src/utils/toast_util.dart';
 import 'package:jhentai/src/widget/eh_app_password_setting_dialog.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 
 class SettingSecurityPage extends StatelessWidget {
   const SettingSecurityPage({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    return AdaptiveUIKitSettings(
+      title: 'securitySetting'.tr,
+      buildRows: (_) {
+        final menu = NativeMenuRows();
+        final settings = securitySetting;
+        menu.toggle('enableBlurBackgroundApp', settings.enableBlur.value, settings.saveEnableBlur);
+        menu.toggle(
+          'enablePasswordAuth',
+          settings.enablePasswordAuth.value,
+          _savePasswordAuth,
+          canChange: settings.enablePasswordAuth.value,
+        );
+        if (settings.supportBiometricAuth) {
+          menu.toggle('enableBiometricAuth', settings.enableBiometricAuth.value, settings.saveEnableBiometricAuth);
+        }
+        menu.toggle('enableAuthOnResume', settings.enableAuthOnResume.value, settings.saveEnableAuthOnResume,
+            subtitle: 'enableAuthOnResumeHints'.tr);
+        return menu;
+      },
+      fallback: _flutterSettings,
+    );
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('securitySetting'.tr)),
       body: Obx(
         () => ListView(
           padding: const EdgeInsets.only(top: 16),
           children: [
+            const NativeHeaderBoxInset(),
             if (GetPlatform.isMobile) _buildEnableBlurBackgroundApp(),
             _buildEnablePasswordAuth(),
             if (securitySetting.supportBiometricAuth) _buildEnableBiometricAuth(),
             if (GetPlatform.isMobile) _buildEnableAuthOnResume(),
             if (GetPlatform.isAndroid) _buildHideImagesInAlbum(),
+            const NativeSettingsFooter(),
           ],
         ).withListTileTheme(context),
       ),
@@ -40,21 +68,18 @@ class SettingSecurityPage extends StatelessWidget {
     return SwitchListTile(
       title: Text('enablePasswordAuth'.tr),
       value: securitySetting.enablePasswordAuth.value,
-      onChanged: (value) async {
-        if (value) {
-          String? password = await Get.dialog(const EHAppPasswordSettingDialog());
-
-          if (password != null) {
-            securitySetting.savePassword(password);
-            toast('success'.tr);
-          } else {
-            return;
-          }
-        }
-
-        securitySetting.saveEnablePasswordAuth(value);
-      },
+      onChanged: _savePasswordAuth,
     );
+  }
+
+  Future<void> _savePasswordAuth(bool value) async {
+    if (value) {
+      final password = await Get.dialog<String>(const EHAppPasswordSettingDialog());
+      if (password == null) return;
+      await securitySetting.savePassword(password);
+      toast('success'.tr);
+    }
+    await securitySetting.saveEnablePasswordAuth(value);
   }
 
   Widget _buildEnableBiometricAuth() {

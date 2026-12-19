@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
@@ -9,7 +11,21 @@ void initToast(BuildContext context) {
   _fToast.init(context);
 }
 
-void toast(String msg, {bool isCenter = true, bool isShort = true}) {
+void toast(String msg, {bool isCenter = true, bool isShort = true}) async {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    try {
+      final handled = await const MethodChannel('jhentai/native_browse').invokeMethod<bool>('showToast', {
+        'text': msg,
+        'center': isCenter,
+        'short': isShort,
+      });
+      if (handled == true) return;
+    } on MissingPluginException {
+      // No native browse layer on this device.
+    } on PlatformException {
+      // Fall through to the standard Flutter overlay.
+    }
+  }
   if (_fToast.context == null) {
     return;
   }

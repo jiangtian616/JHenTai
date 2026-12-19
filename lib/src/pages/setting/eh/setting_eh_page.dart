@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -62,12 +63,75 @@ class _SettingEHPageState extends State<SettingEHPage> {
     if (!userSetting.hasLoggedIn()) {
       return const SizedBox();
     }
+    return AdaptiveUIKitSettings(
+        title: 'ehSetting'.tr,
+        buildRows: _nativeRows,
+        fallback: _flutterSettings);
+  }
+
+  NativeMenuRows _nativeRows(BuildContext context) {
+    final menu = NativeMenuRows()
+      ..choose<String>(
+          'site',
+          ehSetting.site.value,
+          const [('EH', 'E-Hentai', true), ('EX', 'EXHentai', true)],
+          _selectSite);
+    if (ehSetting.site.value == 'EX') {
+      menu.toggle(
+          'redirect2Eh', ehSetting.redirect2Eh.value, ehSetting.saveRedirect2Eh,
+          subtitle: 'redirect2EhHint'.tr);
+    }
+    final selected = profiles.where((profile) => profile.selected).firstOrNull;
+    if (profileLoadingState == LoadingState.success && selected != null) {
+      menu.choose<int>(
+          'profileSetting',
+          selected.number,
+          [
+            for (final profile in profiles) (profile.number, profile.name, true)
+          ],
+          _selectProfile,
+          subtitle: 'resetIfSwitchSite'.tr);
+    } else {
+      menu.item('profileSetting',
+          subtitle: 'resetIfSwitchSite'.tr,
+          trailingIcon: Icons.refresh,
+          action: _loadProfile);
+    }
+    return menu
+      ..item('siteSetting',
+          subtitle: 'siteSettingHint'.tr,
+          trailingIcon: Icons.keyboard_arrow_right,
+          action: _openSiteSettings)
+      ..item('imageLimits',
+          subtitle: imageLimitLoadingState != LoadingState.success
+              ? null
+              : isDonator
+                  ? '$currentConsumption / $totalLimit · ${'resetCost'.tr} $resetCost GP'
+                  : 'isNotDonator'.tr,
+          trailingIcon: Icons.refresh,
+          action: fetchDataFromHomePage,
+          destructiveAction: resetLimit)
+      ..item('assets',
+          subtitle: assetsLoadingState == LoadingState.success
+              ? 'GP: $gp    Credits: $credit    Hath: $hath'
+              : null,
+          trailingIcon: Icons.refresh,
+          action: getAssets)
+      ..item('myTags',
+          subtitle: 'myTagsHint'.tr,
+          trailingIcon: Icons.keyboard_arrow_right,
+          action: () => toRoute(Routes.tagSets));
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('ehSetting'.tr)),
       body: Obx(
         () => ListView(
           padding: const EdgeInsets.only(top: 16),
           children: [
+            const NativeHeaderBoxInset(),
             _buildSiteSegmentControl(),
             _buildRedirect2EH(),
             _buildProfile(),
@@ -75,6 +139,7 @@ class _SettingEHPageState extends State<SettingEHPage> {
             _buildImageLimit(),
             _buildAssets(),
             _buildMyTags(),
+            const NativeSettingsFooter(),
           ],
         ).withListTileTheme(context),
       ),
@@ -84,17 +149,15 @@ class _SettingEHPageState extends State<SettingEHPage> {
   Widget _buildSiteSegmentControl() {
     return ListTile(
       title: Text('site'.tr),
-      onTap: () => ehSetting.saveSite(ehSetting.site.value == 'EH' ? 'EX' : 'EH'),
+      onTap: () =>
+          ehSetting.saveSite(ehSetting.site.value == 'EH' ? 'EX' : 'EH'),
       trailing: CupertinoSlidingSegmentedControl<String>(
         groupValue: ehSetting.site.value,
         children: const {
           'EH': Text('E-Hentai'),
           'EX': Text('EXHentai'),
         },
-        onValueChanged: (value) {
-          ehSetting.saveSite(value ?? 'EH');
-          _loadProfile();
-        },
+        onValueChanged: (value) => _selectSite(value ?? 'EH'),
       ),
     );
   }
@@ -132,15 +195,11 @@ class _SettingEHPageState extends State<SettingEHPage> {
                 value: number,
                 elevation: 4,
                 alignment: AlignmentDirectional.centerEnd,
-                onChanged: (int? newValue) {
-                  ehRequest.storeEHCookies([Cookie('sp', newValue?.toString() ?? '1')]);
-                  setStateSafely(() {
-                    for (Profile value in profiles) {
-                      value.selected = value.number == newValue;
-                    }
-                  });
-                },
-                items: profiles.map((p) => DropdownMenuItem(child: Text(p.name), value: p.number)).toList(),
+                onChanged: (int? newValue) => _selectProfile(newValue ?? 1),
+                items: profiles
+                    .map((p) =>
+                        DropdownMenuItem(child: Text(p.name), value: p.number))
+                    .toList(),
               );
             },
           ).marginOnly(right: 4),
@@ -155,24 +214,35 @@ class _SettingEHPageState extends State<SettingEHPage> {
       title: Text('siteSetting'.tr),
       subtitle: Text('siteSettingHint'.tr),
       trailing: const Icon(Icons.keyboard_arrow_right),
-      onTap: () async {
-        if (GetPlatform.isDesktop) {
-          launchUrlString(EHConsts.EUconfig);
-          return;
-        }
-
-        await toRoute(
-          Routes.webview,
-          arguments: {
-            'title': 'siteSetting'.tr,
-            'url': EHConsts.EUconfig,
-            'cookies': CookieUtil.parse2String(ehRequest.cookies),
-          },
-        );
-
-        siteSetting.fetchDataFromEH();
-      },
+      onTap: _openSiteSettings,
     );
+  }
+
+  void _selectSite(String value) {
+    ehSetting.saveSite(value);
+    _loadProfile();
+  }
+
+  void _selectProfile(int number) {
+    ehRequest.storeEHCookies([Cookie('sp', number.toString())]);
+    setStateSafely(() {
+      for (final profile in profiles) {
+        profile.selected = profile.number == number;
+      }
+    });
+  }
+
+  Future<void> _openSiteSettings() async {
+    if (GetPlatform.isDesktop) {
+      launchUrlString(EHConsts.EUconfig);
+      return;
+    }
+    await toRoute(Routes.webview, arguments: {
+      'title': 'siteSetting'.tr,
+      'url': EHConsts.EUconfig,
+      'cookies': CookieUtil.parse2String(ehRequest.cookies),
+    });
+    siteSetting.fetchDataFromEH();
   }
 
   Widget _buildImageLimit() {
@@ -185,7 +255,9 @@ class _SettingEHPageState extends State<SettingEHPage> {
           loadingWidgetBuilder: () => const Text(''),
           idleWidgetBuilder: () => const Text(''),
           errorWidgetSameWithIdle: true,
-          successWidgetBuilder: () => isDonator ? Text('${'resetCost'.tr} $resetCost GP').fadeIn() : Text('isNotDonator'.tr),
+          successWidgetBuilder: () => isDonator
+              ? Text('${'resetCost'.tr} $resetCost GP').fadeIn()
+              : Text('isNotDonator'.tr),
         ),
         onTap: fetchDataFromHomePage,
         trailing: Row(
@@ -197,7 +269,9 @@ class _SettingEHPageState extends State<SettingEHPage> {
               indicatorRadius: 10,
               idleWidgetBuilder: () => const SizedBox(),
               errorWidgetSameWithIdle: true,
-              successWidgetBuilder: () => isDonator ? Text('$currentConsumption / $totalLimit').fadeIn() : const Text(''),
+              successWidgetBuilder: () => isDonator
+                  ? Text('$currentConsumption / $totalLimit').fadeIn()
+                  : const Text(''),
             ).marginOnly(right: 4),
             const Icon(Icons.keyboard_arrow_right),
           ],
@@ -214,7 +288,8 @@ class _SettingEHPageState extends State<SettingEHPage> {
         loadingWidgetBuilder: () => const Text(''),
         idleWidgetBuilder: () => const Text(''),
         errorWidgetSameWithIdle: true,
-        successWidgetBuilder: () => Text('GP: $gp    Credits: $credit    Hath: $hath').fadeIn(),
+        successWidgetBuilder: () =>
+            Text('GP: $gp    Credits: $credit    Hath: $hath').fadeIn(),
       ),
       onTap: getAssets,
       trailing: Row(
@@ -256,11 +331,17 @@ class _SettingEHPageState extends State<SettingEHPage> {
       imageLimitLoadingState = LoadingState.loading;
     });
 
-    ({bool isDonator, int? currentConsumption, int? totalLimit, int? resetCost}) result;
+    ({
+      bool isDonator,
+      int? currentConsumption,
+      int? totalLimit,
+      int? resetCost
+    }) result;
     try {
       result = await retry(
         () async {
-          return ehRequest.requestHomePage(parser: EHSpiderParser.homePage2ImageLimit);
+          return ehRequest.requestHomePage(
+              parser: EHSpiderParser.homePage2ImageLimit);
         },
         retryIf: (e) => e is DioException,
         maxAttempts: 3,
@@ -311,8 +392,10 @@ class _SettingEHPageState extends State<SettingEHPage> {
     log.debug('Get eh assets from exchange page');
 
     // Start both requests concurrently
-    Future<Map<String, String>> gpCreditFuture = ehRequest.requestExchangePage(parser: EHSpiderParser.exchangePage2Assets);
-    Future<String?> hathFuture = ehRequest.requestHathPage(parser: EHSpiderParser.hathPage2Hath);
+    Future<Map<String, String>> gpCreditFuture = ehRequest.requestExchangePage(
+        parser: EHSpiderParser.exchangePage2Assets);
+    Future<String?> hathFuture =
+        ehRequest.requestHathPage(parser: EHSpiderParser.hathPage2Hath);
 
     Map<String, String>? assets;
     try {
@@ -363,7 +446,8 @@ class _SettingEHPageState extends State<SettingEHPage> {
 
     try {
       var settings = await retry(
-        () => ehRequest.requestSettingPage(EHSpiderParser.settingPage2SiteSetting),
+        () => ehRequest
+            .requestSettingPage(EHSpiderParser.settingPage2SiteSetting),
         retryIf: (e) => e is DioException,
         maxAttempts: 3,
       );

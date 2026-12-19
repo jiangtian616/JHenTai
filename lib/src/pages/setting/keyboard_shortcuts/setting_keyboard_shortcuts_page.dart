@@ -54,6 +54,7 @@ class _SettingKeyboardShortcutsPageState extends State<SettingKeyboardShortcutsP
       child: Listener(
         onPointerDown: _onPointerDown,
         child: NativeWindowScaffold(
+          scrollsUnderHeader: true,
           appBar: AppBar(
             centerTitle: true,
             title: Text('keyboardShortcuts'.tr),
@@ -68,10 +69,11 @@ class _SettingKeyboardShortcutsPageState extends State<SettingKeyboardShortcutsP
             () => Focus(
               focusNode: _captureFocusNode,
               onKeyEvent: _onCaptureKeyEvent,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                children: ReadAction.values.map(_buildActionTile).toList(),
-              ).withListTileTheme(context),
+              child: Builder(
+                  builder: (context) => ListView(
+                        padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.symmetric(vertical: 8)),
+                        children: ReadAction.values.map(_buildActionTile).toList(),
+                      ).withListTileTheme(context)),
             ),
           ),
         ),
@@ -195,7 +197,9 @@ class _SettingKeyboardShortcutsPageState extends State<SettingKeyboardShortcutsP
       width: _keyChipWidth,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       decoration: BoxDecoration(
-        color: dimmed ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5) : Theme.of(context).colorScheme.surfaceContainerHighest,
+        color: dimmed
+            ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
+            : Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(

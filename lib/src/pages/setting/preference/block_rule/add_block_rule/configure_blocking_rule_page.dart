@@ -19,6 +19,7 @@ class ConfigureBlockingRulePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('blockingRules'.tr),
@@ -35,25 +36,26 @@ class ConfigureBlockingRulePage extends StatelessWidget {
       id: logic.bodyId,
       builder: (_) => EHWheelSpeedController(
         controller: state.scrollController,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 80, left: 8, right: 8),
-          controller: state.scrollController,
-          children: [
-            ...state.rules.map((rule) => _buildRuleForm(rule).marginOnly(bottom: 12)).toList(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                OutlinedButton(
-                  child: const Icon(Icons.add, size: 24),
-                  style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
-                  onPressed: logic.addRuleForm,
-                ),
-              ],
-            ).marginOnly(top: 12),
-            const Divider(height: 48),
-            _buildHelp(context).marginOnly(),
-          ],
-        ).enableMouseDrag(withScrollBar: true),
+        child: Builder(
+            builder: (context) => ListView(
+                  padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(bottom: 80, left: 8, right: 8)),
+                  controller: state.scrollController,
+                  children: [
+                    ...state.rules.map((rule) => _buildRuleForm(rule).marginOnly(bottom: 12)).toList(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        OutlinedButton(
+                          child: const Icon(Icons.add, size: 24),
+                          style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                          onPressed: logic.addRuleForm,
+                        ),
+                      ],
+                    ).marginOnly(top: 12),
+                    const Divider(height: 48),
+                    _buildHelp(context).marginOnly(),
+                  ],
+                ).enableMouseDrag(withScrollBar: true)),
       ),
     );
   }
@@ -76,7 +78,9 @@ class ConfigureBlockingRulePage extends StatelessWidget {
                       rule.pattern = LocalBlockPatternEnum.withAttribute(rule.attribute).first;
                       logic.updateSafely([logic.bodyId]);
                     },
-                    items: LocalBlockTargetEnum.values.map((e) => DropdownMenuItem(child: Text(e.desc.tr), value: e, alignment: Alignment.center)).toList(),
+                    items: LocalBlockTargetEnum.values
+                        .map((e) => DropdownMenuItem(child: Text(e.desc.tr), value: e, alignment: Alignment.center))
+                        .toList(),
                   ),
                 ),
                 ListTile(

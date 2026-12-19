@@ -22,6 +22,7 @@ class _SettingProxyPageState extends State<SettingProxyPage> {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('proxySetting'.tr),
@@ -39,10 +40,12 @@ class _SettingProxyPageState extends State<SettingProxyPage> {
         () => ListView(
           padding: const EdgeInsets.only(top: 16),
           children: [
+            const NativeHeaderBoxInset(),
             _buildProxyType(),
             _buildProxyAddress(),
             _buildProxyUsername(),
             _buildProxyPassword(),
+            const NativeSettingsFooter(),
           ],
         ),
       ).withListTileTheme(context),

@@ -17,19 +17,73 @@ import '../../../setting/style_setting.dart';
 import '../../../utils/locale_util.dart';
 import '../../../utils/route_util.dart';
 import '../../../widget/loading_state_indicator.dart';
+import '../../../widget/native_uikit_menu.dart';
 
 class SettingPreferencePage extends StatelessWidget {
   const SettingPreferencePage({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AdaptiveUIKitSettings(title: 'preferenceSetting'.tr, buildRows: _nativeRows, fallback: _flutterSettings);
+
+  NativeMenuRows _nativeRows(BuildContext context) {
+    final menu = NativeMenuRows()
+      ..dropdownTile<Locale>('language', _buildLanguage() as ListTile)
+      ..edit('enableTagZHTranslation', context, (_) => Obx(() => _buildTagTranslate()))
+      ..edit('zhTagSearchOrderOptimization', context, (_) => Obx(() => _buildTagOrderOptimization()))
+      ..dropdownTile<TabBarIconNameEnum>('defaultTab', _buildDefaultTab() as ListTile)
+      ..dropdownTile<DownloadPageGalleryType>('defaultDownloadTab', _buildDefaultDownloadTab() as ListTile);
+    if (styleSetting.isInV2Layout) {
+      menu
+        ..switchTile('simpleDashboardMode', _buildSimpleDashboardMode() as SwitchListTile)
+        ..switchTile('hideBottomBar', _buildShowBottomNavigation() as SwitchListTile)
+        ..dropdownTile<Scroll2TopButtonModeEnum>('hideScroll2TopButton', _buildHideScroll2TopButton() as ListTile);
+    }
+    menu
+      ..switchTile('preloadGalleryCover', _buildPreloadGalleryCover() as SwitchListTile)
+      ..switchTile('enableSwipeBackGesture', _buildEnableSwipeBackGesture() as SwitchListTile);
+    if (styleSetting.isInV2Layout) {
+      menu
+        ..switchTile('enableLeftMenuDrawerGesture', _buildEnableLeftMenuDrawerGesture() as SwitchListTile)
+        ..switchTile('enableQuickSearchDrawerGesture', _buildQuickSearch() as SwitchListTile)
+        ..edit('drawerGestureEdgeWidth', context, _buildDrawerGestureEdgeWidth,
+            subtitle: preferenceSetting.drawerGestureEdgeWidth.value.toString());
+    }
+    menu
+      ..switchTile('showAllGalleryTitles', _buildShowAllGalleryTitles() as SwitchListTile)
+      ..switchTile('showGalleryTagVoteStatus', _buildShowGalleryTagVoteStatus() as SwitchListTile)
+      ..switchTile('showComments', _buildShowComments() as SwitchListTile);
+    if (preferenceSetting.showComments.isTrue) {
+      menu.switchTile('showAllComments', _buildShowAllComments() as SwitchListTile);
+    }
+    menu
+      ..switchTile('enableDefaultFavorite', _buildEnableDefaultFavorite() as SwitchListTile)
+      ..switchTile('enableDefaultTagSet', _buildEnableDefaultTagSet() as SwitchListTile)
+      ..dropdownTile<SearchBehaviour>('searchBehaviour', _buildTagSearchConfig() as ListTile);
+    if (preferenceSetting.enableTagZHTranslation.isTrue) {
+      menu.switchTile('showR18GImageDirectly', _buildShowR18GImageDirectly() as SwitchListTile);
+    }
+    return menu
+      ..switchTile('showUtcTime', _buildShowUtcTime() as SwitchListTile)
+      ..switchTile('showDawnInfo', _buildShowDawnInfo() as SwitchListTile)
+      ..switchTile('showEncounterMonster', _buildShowEncounterMonster() as SwitchListTile)
+      ..edit('useBuiltInBlockedUsers', context, (_) => Obx(() => _buildUseBuiltInBlockedUsers()),
+          subtitle: 'useBuiltInBlockedUsersHint'.tr)
+      ..switchTile('confirmDestructiveActions', _buildConfirmDestructiveActions() as SwitchListTile)
+      ..item('blockingRules',
+          subtitle: 'blockingRulesHint'.tr, trailingIcon: Icons.keyboard_arrow_right, action: () => toRoute(Routes.blockingRules));
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('preferenceSetting'.tr)),
       body: Obx(
         () => SafeArea(
           child: ListView(
             padding: const EdgeInsets.only(top: 16),
             children: [
+              const NativeHeaderBoxInset(),
               _buildLanguage(),
               _buildTagTranslate(),
               _buildTagOrderOptimization(),
@@ -58,6 +112,7 @@ class SettingPreferencePage extends StatelessWidget {
               _buildUseBuiltInBlockedUsers(),
               _buildConfirmDestructiveActions(),
               _buildBlockRules(),
+              const NativeSettingsFooter(),
             ],
           ).withListTileTheme(context),
         ),

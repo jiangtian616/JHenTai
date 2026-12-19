@@ -215,7 +215,7 @@ class EHGalleryListCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _buildRatingBar(context),
-            _buildTime(context),
+            Flexible(child: _buildTime(context)),
           ],
         ),
       ],
@@ -292,6 +292,8 @@ class EHGalleryListCard extends StatelessWidget {
   Text _buildTime(BuildContext context) {
     return Text(
       preferenceSetting.showUtcTime.isTrue ? gallery.publishTime : DateUtil.transformUtc2LocalTimeString(gallery.publishTime),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
           fontSize: UIConfig.galleryCardTextSize,
           color: UIConfig.galleryCardTextColor(context),

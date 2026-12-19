@@ -65,10 +65,16 @@ Gallery galleryHistoryModel2Gallery(GalleryHistoryModel model) {
     publishTime: model.publishTime,
     isExpunged: model.isExpunged,
     tags: LinkedHashMap.from(
-      model.tags.map<GalleryTag>((str) {
-        List<String> tagDataSplit = str.split(':');
-        return GalleryTag(tagData: TagData(namespace: tagDataSplit[0], key: tagDataSplit[1]));
-      }).groupListsBy((tag) => tag.tagData.namespace),
+      model.tags
+          .map<GalleryTag?>((str) {
+            final colon = str.indexOf(':');
+            if (colon <= 0 || colon >= str.length - 1) {
+              return null;
+            }
+            return GalleryTag(tagData: TagData(namespace: str.substring(0, colon), key: str.substring(colon + 1)));
+          })
+          .whereType<GalleryTag>()
+          .groupListsBy((tag) => tag.tagData.namespace),
     ),
   );
 }

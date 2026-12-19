@@ -47,17 +47,20 @@ class _LogPageState extends State<LogPage> {
           IconButton(onPressed: _copyLog, icon: const Icon(Icons.copy)),
         ],
       ),
-      body: SizedBox.expand(
-        child: SelectableText(
-          logText,
-          scrollPhysics: const ClampingScrollPhysics(),
-          style: TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.bold,
-            fontFamily: Platform.isAndroid ? 'monospace' : 'PingFang HK',
+      body: Builder(
+        builder: (context) => SingleChildScrollView(
+          padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.symmetric(horizontal: 4)),
+          physics: const ClampingScrollPhysics(),
+          child: SelectableText(
+            logText,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.bold,
+              fontFamily: Platform.isAndroid ? 'monospace' : 'PingFang HK',
+            ),
           ),
         ),
-      ).marginSymmetric(horizontal: 4),
+      ),
     );
   }
 

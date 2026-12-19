@@ -1,4 +1,5 @@
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/widget/native_uikit_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/extension/widget_extension.dart';
@@ -24,25 +25,47 @@ class _SettingCloudPageState extends State<SettingCloudPage> {
   void initState() {
     _loadingState = LoadingState.loading;
 
-    jhRequest.requestAlive(parser: JHResponseParser.api2Success).then((bool alive) {
-      setState(() => _loadingState = alive ? LoadingState.success : LoadingState.error);
+    jhRequest
+        .requestAlive(parser: JHResponseParser.api2Success)
+        .then((bool alive) {
+      setStateSafely(() =>
+          _loadingState = alive ? LoadingState.success : LoadingState.error);
     }).catchError((e) {
       log.error('requestAlive error: $e');
-      setState(() => _loadingState = LoadingState.error);
+      setStateSafely(() => _loadingState = LoadingState.error);
     });
 
     super.initState();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AdaptiveUIKitSettings(
+        title: 'cloud'.tr,
+        buildRows: (_) => NativeMenuRows()
+          ..item('serverCondition',
+              trailingIcon: switch (_loadingState) {
+                LoadingState.success => Icons.check,
+                LoadingState.error => Icons.close,
+                _ => Icons.hourglass_empty,
+              })
+          ..item('configSync',
+              subtitle: 'configSyncHint'.tr,
+              trailingIcon: Icons.keyboard_arrow_right,
+              action: () => toRoute(Routes.configSync)),
+        fallback: _flutterSettings,
+      );
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('cloud'.tr)),
       body: ListView(
         padding: const EdgeInsets.only(top: 16),
         children: [
+          const NativeHeaderBoxInset(),
           _buildServerCondition(),
           _buildConfigSync(),
+          const NativeSettingsFooter(),
         ],
       ).withListTileTheme(context),
     );
@@ -56,8 +79,10 @@ class _SettingCloudPageState extends State<SettingCloudPage> {
         children: [
           LoadingStateIndicator(
             loadingState: _loadingState,
-            successWidgetBuilder: () => const Icon(Icons.check, color: Colors.green),
-            errorWidgetBuilder: () => const Icon(Icons.close, color: Colors.red),
+            successWidgetBuilder: () =>
+                const Icon(Icons.check, color: Colors.green),
+            errorWidgetBuilder: () =>
+                const Icon(Icons.close, color: Colors.red),
           ),
         ],
       ),

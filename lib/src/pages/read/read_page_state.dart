@@ -64,7 +64,7 @@ class ReadPageState with ScrollStatusListerState {
   bool displayFirstPageAlone = readSetting.displayFirstPageAlone.value;
   FocusNode focusNode = FocusNode();
 
-  late Size displayRegionSize;
+  Size displayRegionSize = Size.zero;
 
   final ItemPositionsListener thumbnailPositionsListener = ItemPositionsListener.create();
   final ItemScrollController thumbnailsScrollController = ItemScrollController();

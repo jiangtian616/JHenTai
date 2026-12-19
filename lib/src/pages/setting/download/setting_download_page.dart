@@ -24,6 +24,7 @@ import '../../../service/log.dart';
 import '../../../utils/permission_util.dart';
 import '../../../utils/route_util.dart';
 import '../../../widget/eh_download_dialog.dart';
+import '../../../widget/native_uikit_menu.dart';
 
 class SettingDownloadPage extends StatefulWidget {
   const SettingDownloadPage({Key? key}) : super(key: key);
@@ -45,7 +46,97 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
 
   @override
   Widget build(BuildContext context) {
+    return AdaptiveUIKitSettings(title: 'downloadSetting'.tr, buildRows: _nativeRows, fallback: _flutterSettings);
+  }
+
+  NativeMenuRows _nativeRows(BuildContext context) {
+    final menu = NativeMenuRows();
+    final settings = downloadSetting;
+
+    List<(int, String, bool)> numbers(Iterable<int> values) => [
+          for (final value in values) (value, '$value', true),
+        ];
+
+    void groups(String id, String? current, List<String> groups, ValueChanged<String?> save) {
+      const openEditor = (group: null, editor: true);
+      menu.choose(
+        id,
+        (group: current, editor: false),
+        [
+          ((group: null, editor: false), 'default'.tr, true),
+          for (final group in {...groups, if (current != null) current}) ((group: group, editor: false), group, true),
+          (openEditor, 'chooseGroup'.tr, true),
+        ],
+        (choice) {
+          if (choice.editor) {
+            _chooseDefaultGroup(context, current, groups, save);
+          } else {
+            save(choice.group);
+          }
+        },
+      );
+    }
+
+    menu.item('downloadPath', subtitle: settings.downloadPath.value);
+    menu.item('extraGalleryScanPath',
+        subtitle: 'extraGalleryScanPathHint'.tr,
+        trailingIcon: Icons.keyboard_arrow_right,
+        action: () => toRoute(Routes.extraGalleryScanPath));
+    menu.toggle('downloadOriginalImageByDefault', settings.downloadOriginalImageByDefault.value, _saveDownloadOriginalImage,
+        canChange: userSetting.hasLoggedIn());
+    groups('defaultGalleryGroup', settings.defaultGalleryGroup.value, galleryDownloadService.allGroups, settings.saveDefaultGalleryGroup);
+    menu.toggle('prioritizeRecentGalleryGroups', settings.prioritizeRecentGalleryGroups.value, settings.savePrioritizeRecentGalleryGroups);
+    groups('defaultArchiveGroup', settings.defaultArchiveGroup.value, archiveDownloadService.allGroups, settings.saveDefaultArchiveGroup);
+    menu.item('archiveBotSettings',
+        subtitle: 'archiveBotSettingsHint'.tr, trailingIcon: Icons.keyboard_arrow_right, action: () => toRoute(Routes.archiveBotSettings));
+    menu.choose(
+        'downloadTaskConcurrency', settings.downloadTaskConcurrency.value, numbers([2, 4, 6, 8, 10]), settings.saveDownloadTaskConcurrency);
+    menu.choose(
+      'speedLimit',
+      settings.maximum.value,
+      [
+        for (final value in [1, 2, 3, 5, 10, 99]) (value, '$value ${'images'.tr}', true)
+      ],
+      settings.saveMaximum,
+      subtitle: 'speedLimitHint'.tr,
+    );
+    menu.choose(
+      'speedLimitPeriod',
+      settings.period.value.inSeconds,
+      [
+        for (final value in [1, 2, 3]) (value, '${value}s', true)
+      ],
+      (value) => settings.savePeriod(Duration(seconds: value)),
+      title: '${'speedLimit'.tr} (${'per'.tr})',
+    );
+    menu.toggle(
+      'downloadAllGalleriesOfSamePriority',
+      settings.downloadAllGalleriesOfSamePriority.value,
+      settings.saveDownloadAllGalleriesOfSamePriority,
+      subtitle: '${'downloadAllGalleriesOfSamePriorityHint'.tr} | ${'needRestart'.tr}',
+    );
+    menu.toggle('useJH2UpdateGallery', settings.useJH2UpdateGallery.value, settings.saveUseJH2UpdateGallery);
+    menu.choose(
+      'archiveDownloadIsolateCount',
+      settings.archiveDownloadIsolateCount.value,
+      numbers(Iterable<int>.generate(10, (i) => i + 1)),
+      settings.saveArchiveDownloadIsolateCount,
+      subtitle: 'archiveDownloadIsolateCountHint'.tr,
+    );
+    menu.toggle(
+        'manageArchiveDownloadConcurrency', settings.manageArchiveDownloadConcurrency.value, settings.saveManageArchiveDownloadConcurrency,
+        subtitle: 'manageArchiveDownloadConcurrencyHint'.tr);
+    menu.toggle(
+        'deleteArchiveFileAfterDownload', settings.deleteArchiveFileAfterDownload.value, settings.saveDeleteArchiveFileAfterDownload);
+    menu.item('restoreDownloadTasks', subtitle: 'restoreDownloadTasksHint'.tr, action: _restore);
+    menu.toggle('restoreTasksAutomatically', settings.restoreTasksAutomatically.value, settings.saveRestoreTasksAutomatically,
+        subtitle: 'restoreTasksAutomaticallyHint'.tr);
+    return menu;
+  }
+
+  Widget _flutterSettings(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(centerTitle: true, title: Text('downloadSetting'.tr)),
       body: Obx(
         () => EHWheelSpeedController(
@@ -54,6 +145,7 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
             controller: scrollController,
             padding: const EdgeInsets.only(top: 16),
             children: [
+              const NativeHeaderBoxInset(),
               _buildDownloadPath(),
               if (!GetPlatform.isIOS) _buildResetDownloadPath(),
               _buildExtraGalleryScanPath(),
@@ -72,6 +164,7 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
               _buildDeleteArchiveFileAfterDownload(),
               _buildRestore(),
               _buildRestoreTasksAutomatically(),
+              const NativeSettingsFooter(),
             ],
           ).withListTileTheme(context),
         ),
@@ -123,14 +216,24 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
     return SwitchListTile(
       title: Text('downloadOriginalImageByDefault'.tr),
       value: downloadSetting.downloadOriginalImageByDefault.value,
-      onChanged: (value) {
-        if (!userSetting.hasLoggedIn()) {
-          toast('needLoginToOperate'.tr);
-          return;
-        }
-        downloadSetting.saveDownloadOriginalImageByDefault(value);
-      },
+      onChanged: _saveDownloadOriginalImage,
     );
+  }
+
+  void _saveDownloadOriginalImage(bool value) {
+    if (!userSetting.hasLoggedIn()) {
+      toast('needLoginToOperate'.tr);
+      return;
+    }
+    downloadSetting.saveDownloadOriginalImageByDefault(value);
+  }
+
+  Future<void> _chooseDefaultGroup(BuildContext context, String? current, List<String> groups, ValueChanged<String?> save) async {
+    final result = await showDialog<({String group, bool downloadOriginalImage})>(
+      context: context,
+      builder: (_) => EHDownloadDialog(title: 'chooseGroup'.tr, currentGroup: current, candidates: groups),
+    );
+    if (result != null) save(result.group);
   }
 
   Widget _buildDefaultGalleryGroup(BuildContext context) {
@@ -138,20 +241,8 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
       title: Text('defaultGalleryGroup'.tr),
       subtitle: Text('longPress2Reset'.tr),
       trailing: Text(downloadSetting.defaultGalleryGroup.value ?? '', style: UIConfig.settingPageListTileTrailingTextStyle(context)),
-      onTap: () async {
-        ({String group, bool downloadOriginalImage})? result = await showDialog(
-          context: context,
-          builder: (_) => EHDownloadDialog(
-            title: 'chooseGroup'.tr,
-            currentGroup: downloadSetting.defaultGalleryGroup.value,
-            candidates: galleryDownloadService.allGroups,
-          ),
-        );
-
-        if (result != null) {
-          downloadSetting.saveDefaultGalleryGroup(result.group);
-        }
-      },
+      onTap: () => _chooseDefaultGroup(
+          context, downloadSetting.defaultGalleryGroup.value, galleryDownloadService.allGroups, downloadSetting.saveDefaultGalleryGroup),
       onLongPress: () {
         downloadSetting.saveDefaultGalleryGroup(null);
       },
@@ -163,20 +254,8 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
         title: Text('defaultArchiveGroup'.tr),
         subtitle: Text('longPress2Reset'.tr),
         trailing: Text(downloadSetting.defaultArchiveGroup.value ?? '', style: UIConfig.settingPageListTileTrailingTextStyle(context)),
-        onTap: () async {
-          ({String group, bool downloadOriginalImage})? result = await showDialog(
-            context: context,
-            builder: (_) => EHDownloadDialog(
-              title: 'chooseGroup'.tr,
-              currentGroup: downloadSetting.defaultArchiveGroup.value,
-              candidates: archiveDownloadService.allGroups,
-            ),
-          );
-
-          if (result != null) {
-            downloadSetting.saveDefaultArchiveGroup(result.group);
-          }
-        },
+        onTap: () => _chooseDefaultGroup(
+            context, downloadSetting.defaultArchiveGroup.value, archiveDownloadService.allGroups, downloadSetting.saveDefaultArchiveGroup),
         onLongPress: () {
           downloadSetting.saveDefaultArchiveGroup(null);
         }).marginOnly(right: 12);

@@ -8,8 +8,10 @@ import 'package:jhentai/src/setting/style_setting.dart';
 
 import '../model/jh_layout.dart';
 import '../pages/details/details_page_logic.dart';
+import '../service/native_browse_service.dart';
 import 'adaptive_pane_navigation.dart';
 import '../pages/layout/desktop/desktop_layout_page_logic.dart';
+import '../pages/layout/mobile_v2/mobile_layout_page_v2_logic.dart';
 
 bool get _mobileRootNavigation => styleSetting.isInMobileLayout && !adaptivePaneNavigation.mounted;
 
@@ -51,8 +53,15 @@ Future<T?>? toRoute<T>(
   // GetX only compares names. Gallery identity has already been checked above.
   final preventNamedDuplicates = galleryRoute ? false : preventDuplicates;
 
+  if (NativeBrowseService.isActive &&
+      arguments == null &&
+      parameters == null &&
+      NativeBrowseService.isNativeSettingSubpageRoute(routeName)) {
+    return NativeBrowseService.pushNativeSettingSubpage(routeName).then<T?>((_) => null);
+  }
+
   /// only one [Route]
-  if (_mobileRootNavigation || page.side == Side.fullScreen || id == fullScreen) {
+  if (_mobileRootNavigation || NativeBrowseService.isActive || page.side == Side.fullScreen || id == fullScreen) {
     return Get.toNamed(
       routeName,
       arguments: arguments,
@@ -240,6 +249,20 @@ void untilRoute({String? currentRoute, required RoutePredicate predicate}) {
                     : right
                 : null,
   );
+}
+
+/// Return to the dashboard from search, including when both panes have history.
+void backFromSearchToHome() {
+  if (adaptivePaneNavigation.mounted) {
+    untilRoute2BlankPage();
+  }
+  untilRoute(
+    currentRoute: Routes.mobileV2Search,
+    predicate: (route) => route.isFirst && !route.willHandlePopInternally,
+  );
+  if (Get.isRegistered<MobileLayoutPageV2Logic>()) {
+    Get.find<MobileLayoutPageV2Logic>().handleTapTabBarButtonByRouteName(Routes.dashboard);
+  }
 }
 
 /// pop all pages in right screen if exists

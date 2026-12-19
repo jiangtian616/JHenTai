@@ -37,6 +37,7 @@ class _CookiePageState extends State<CookiePage> {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: AppBar(
         centerTitle: true,
         title: Text('accountSetting'.tr),
@@ -44,33 +45,34 @@ class _CookiePageState extends State<CookiePage> {
           IconButton(icon: const Icon(Icons.copy), onPressed: _copyCookies),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(top: 12),
-        children: ehRequest.cookies
-            .map(
-              (cookie) => ListTile(
-                title: Text(cookie.name),
-                subtitle: Text(cookie.value),
-                trailing: cookie.name == EHConsts.igneousCookieName
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          LoadingStateIndicator(
-                            loadingState: _refreshIgneousState,
-                            loadingWidgetBuilder: () => const CupertinoActivityIndicator().marginOnly(right: 10),
-                            idleWidgetBuilder: () => IconButton(icon: const Icon(Icons.refresh), onPressed: _refreshIgneousCookie),
-                            successWidgetSameWithIdle: true,
-                            errorWidgetSameWithIdle: true,
-                          )
-                        ],
-                      )
-                    : null,
-                onTap: () => _copyCookie(cookie),
-                dense: true,
-              ),
-            )
-            .toList(),
-      ).withListTileTheme(context),
+      body: Builder(
+          builder: (context) => ListView(
+                padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(top: 12)),
+                children: ehRequest.cookies
+                    .map(
+                      (cookie) => ListTile(
+                        title: Text(cookie.name),
+                        subtitle: Text(cookie.value),
+                        trailing: cookie.name == EHConsts.igneousCookieName
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  LoadingStateIndicator(
+                                    loadingState: _refreshIgneousState,
+                                    loadingWidgetBuilder: () => const CupertinoActivityIndicator().marginOnly(right: 10),
+                                    idleWidgetBuilder: () => IconButton(icon: const Icon(Icons.refresh), onPressed: _refreshIgneousCookie),
+                                    successWidgetSameWithIdle: true,
+                                    errorWidgetSameWithIdle: true,
+                                  )
+                                ],
+                              )
+                            : null,
+                        onTap: () => _copyCookie(cookie),
+                        dense: true,
+                      ),
+                    )
+                    .toList(),
+              ).withListTileTheme(context)),
     );
   }
 
@@ -222,7 +224,9 @@ class _CookiePageState extends State<CookiePage> {
           return;
         }
 
-        if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.badResponse || e.type == DioExceptionType.connectionError) {
+        if (e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.badResponse ||
+            e.type == DioExceptionType.connectionError) {
           String host = e.requestOptions.extra[EHRequest.domainFrontingExtraKey]['host'];
           String ip = e.requestOptions.extra[EHRequest.domainFrontingExtraKey]['ip'];
           _ehIpProvider.addUnavailableIp(host, ip);

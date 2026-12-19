@@ -2,7 +2,8 @@ import 'package:jhentai/src/widget/native_window_scaffold.dart';
 import 'package:flutter/rendering.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';import 'package:jhentai/src/config/ui_config.dart';
+import 'package:get/get.dart';
+import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/model/tag_set.dart';
 import 'package:jhentai/src/pages/setting/eh/tagsets/tag_sets_page_logic.dart';
@@ -21,6 +22,7 @@ class TagSetsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: true,
       appBar: _buildAppBar(context),
       body: _buildBody(context),
     );
@@ -45,16 +47,19 @@ class TagSetsPage extends StatelessWidget {
               )
             : GetBuilder<TagSetsLogic>(
                 id: TagSetsLogic.titleId,
-                builder: (_) => Text(state.tagSets.isEmpty ? 'myTags'.tr : state.tagSets.firstWhere((t) => t.number == state.currentTagSetNo).name),
+                builder: (_) =>
+                    Text(state.tagSets.isEmpty ? 'myTags'.tr : state.tagSets.firstWhere((t) => t.number == state.currentTagSetNo).name),
               ),
       ),
       actions: [
         GetBuilder<TagSetsLogic>(
           id: TagSetsLogic.searchId,
-          builder: (_) => IconButton(
-            icon: Icon(state.searchMode ? Icons.close : Icons.search),
-            onPressed: state.searchMode ? logic.exitSearchMode : logic.enterSearchMode,
-          ),
+          builder: (_) => NativeToolbarControl(
+              id: 'tagSetSearch',
+              child: IconButton(
+                icon: Icon(state.searchMode ? Icons.close : Icons.search),
+                onPressed: state.searchMode ? logic.exitSearchMode : logic.enterSearchMode,
+              )),
         ),
         _buildTagSetColor(context),
         _buildTagSetSwitcher(),
@@ -70,46 +75,49 @@ class TagSetsPage extends StatelessWidget {
         idleWidgetBuilder: () => const SizedBox(),
         loadingWidgetBuilder: () => const SizedBox(),
         errorWidgetSameWithIdle: true,
-        successWidgetBuilder: () => IconButton(
-          tooltip: 'tagSetDefaultColor'.tr,
-          icon: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              const Icon(Icons.palette_outlined),
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: state.currentTagSetBackgroundColor ?? UIConfig.ehWatchedTagDefaultBackGroundColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.5),
+        successWidgetBuilder: () => NativeToolbarControl(
+            id: 'tagSetColor',
+            child: IconButton(
+              tooltip: 'tagSetDefaultColor'.tr,
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.palette_outlined),
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: state.currentTagSetBackgroundColor ?? UIConfig.ehWatchedTagDefaultBackGroundColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.5),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-          onPressed: () async {
-            dynamic result = await showDialog(
-              context: context,
-              builder: (context) => EHTagColorSettingDialog(initialColor: state.currentTagSetBackgroundColor ?? UIConfig.ehWatchedTagDefaultBackGroundColor),
-            );
+              onPressed: () async {
+                dynamic result = await showDialog(
+                  context: context,
+                  builder: (context) => EHTagColorSettingDialog(
+                      initialColor: state.currentTagSetBackgroundColor ?? UIConfig.ehWatchedTagDefaultBackGroundColor),
+                );
 
-            if (result == null) {
-              return;
-            }
+                if (result == null) {
+                  return;
+                }
 
-            if (result == 'default') {
-              logic.handleUpdateTagSetColor(null);
-            }
+                if (result == 'default') {
+                  logic.handleUpdateTagSetColor(null);
+                }
 
-            if (result is Color) {
-              logic.handleUpdateTagSetColor(result);
-            }
-          },
-        ),
+                if (result is Color) {
+                  logic.handleUpdateTagSetColor(result);
+                }
+              },
+            )),
       ),
     );
   }
@@ -117,24 +125,26 @@ class TagSetsPage extends StatelessWidget {
   GetBuilder<TagSetsLogic> _buildTagSetSwitcher() {
     return GetBuilder<TagSetsLogic>(
       id: TagSetsLogic.titleId,
-      builder: (_) => PopupMenuButton<int>(
-        initialValue: state.currentTagSetNo,
-        padding: EdgeInsets.zero,
-        onSelected: (value) {
-          if (state.currentTagSetNo == value) {
-            return;
-          }
-          state.currentTagSetNo = value;
-          state.searchKeyword = '';
-          state.searchController.clear();
-          logic.getCurrentTagSet();
-        },
-        itemBuilder: (_) => state.tagSets
-            .map(
-              (t) => PopupMenuItem<int>(value: t.number, child: Center(child: Text(t.name))),
-            )
-            .toList(),
-      ),
+      builder: (_) => NativeToolbarControl(
+          id: 'tagSetSwitcher',
+          child: PopupMenuButton<int>(
+            initialValue: state.currentTagSetNo,
+            padding: EdgeInsets.zero,
+            onSelected: (value) {
+              if (state.currentTagSetNo == value) {
+                return;
+              }
+              state.currentTagSetNo = value;
+              state.searchKeyword = '';
+              state.searchController.clear();
+              logic.getCurrentTagSet();
+            },
+            itemBuilder: (_) => state.tagSets
+                .map(
+                  (t) => PopupMenuItem<int>(value: t.number, child: Center(child: Text(t.name))),
+                )
+                .toList(),
+          )),
     );
   }
 
@@ -142,6 +152,7 @@ class TagSetsPage extends StatelessWidget {
     return GetBuilder<TagSetsLogic>(
       id: TagSetsLogic.bodyId,
       builder: (_) {
+        final searching = state.searchMode && state.searchKeyword.isNotEmpty;
         return LoadingStateIndicator(
           loadingState: state.loadingState,
           errorTapCallback: logic.getCurrentTagSet,
@@ -150,43 +161,45 @@ class TagSetsPage extends StatelessWidget {
             child: SafeArea(
               child: Column(
                 children: [
-                  if (state.searchMode && state.searchKeyword.isNotEmpty) _buildAutoCompleteSuggestions(context),
-                  if (state.searchMode && state.searchKeyword.isNotEmpty && logic.filteredTags.isEmpty)
+                  if (searching) ...[const NativeHeaderBoxInset(), _buildAutoCompleteSuggestions(context)],
+                  if (searching && logic.filteredTags.isEmpty)
                     Expanded(child: Center(child: Text('noData'.tr)))
                   else
                     Expanded(
-                      child: ListView.builder(
-                        itemExtent: 64,
-                        scrollCacheExtent: ScrollCacheExtent.pixels(3000),
-                        itemCount: logic.filteredTags.length,
-                        controller: state.scrollController,
-                        itemBuilder: (_, int displayIndex) {
-                          WatchedTag tag = logic.filteredTags[displayIndex];
-                          return GetBuilder<TagSetsLogic>(
-                            id: '${TagSetsLogic.tagId}::${tag.tagId}',
-                            // Look up the tag inside the builder: _updateTag replaces
-                            // the object in state.tags, and a stale closure here would
-                            // keep rendering the pre-update tag.
-                            builder: (_) {
-                              int index = state.tags.indexWhere((t) => t.tagId == tag.tagId);
-                              if (index == -1) {
-                                return const SizedBox();
-                              }
-                              return LoadingStateIndicator(
-                                loadingState: state.updateTagState,
-                                idleWidgetBuilder: () => FadeIn(
-                                  child: _Tag(
-                                    tag: state.tags[index],
-                                    tagSetBackgroundColor: state.currentTagSetBackgroundColor,
-                                    onTap: () => _showTagEditDialog(context, state.tags[index]),
-                                  ),
-                                ),
-                                errorWidgetSameWithIdle: true,
-                              );
-                            },
-                          );
-                        },
-                      ),
+                      child: Builder(
+                          builder: (context) => ListView.builder(
+                                padding: searching ? EdgeInsets.zero : NativeHeaderInset.paddingOf(context),
+                                itemExtent: 64,
+                                scrollCacheExtent: ScrollCacheExtent.pixels(3000),
+                                itemCount: logic.filteredTags.length,
+                                controller: state.scrollController,
+                                itemBuilder: (_, int displayIndex) {
+                                  WatchedTag tag = logic.filteredTags[displayIndex];
+                                  return GetBuilder<TagSetsLogic>(
+                                    id: '${TagSetsLogic.tagId}::${tag.tagId}',
+                                    // Look up the tag inside the builder: _updateTag replaces
+                                    // the object in state.tags, and a stale closure here would
+                                    // keep rendering the pre-update tag.
+                                    builder: (_) {
+                                      int index = state.tags.indexWhere((t) => t.tagId == tag.tagId);
+                                      if (index == -1) {
+                                        return const SizedBox();
+                                      }
+                                      return LoadingStateIndicator(
+                                        loadingState: state.updateTagState,
+                                        idleWidgetBuilder: () => FadeIn(
+                                          child: _Tag(
+                                            tag: state.tags[index],
+                                            tagSetBackgroundColor: state.currentTagSetBackgroundColor,
+                                            onTap: () => _showTagEditDialog(context, state.tags[index]),
+                                          ),
+                                        ),
+                                        errorWidgetSameWithIdle: true,
+                                      );
+                                    },
+                                  );
+                                },
+                              )),
                     ),
                 ],
               ),
@@ -234,6 +247,7 @@ class TagSetsPage extends StatelessWidget {
       ),
     );
   }
+
   void _showTagEditDialog(BuildContext context, WatchedTag tag) {
     bool useDialog = !styleSetting.isInMobileLayout;
 
@@ -283,13 +297,18 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color defaultColor = tag.hidden || tag.weight < 0 ? UIConfig.ehHiddenTagDefaultBackGroundColor : UIConfig.ehWatchedTagDefaultBackGroundColor;
+    Color defaultColor =
+        tag.hidden || tag.weight < 0 ? UIConfig.ehHiddenTagDefaultBackGroundColor : UIConfig.ehWatchedTagDefaultBackGroundColor;
     return Center(
       child: ListTile(
         onTap: onTap,
         dense: true,
         leading: Icon(
-          tag.watched ? Icons.favorite : tag.hidden ? Icons.not_interested : Icons.question_mark,
+          tag.watched
+              ? Icons.favorite
+              : tag.hidden
+                  ? Icons.not_interested
+                  : Icons.question_mark,
           color: tag.backgroundColor ?? tagSetBackgroundColor ?? defaultColor,
         ),
         title: Text(tag.tagData.translatedNamespace == null
@@ -308,4 +327,3 @@ class _Tag extends StatelessWidget {
     );
   }
 }
-

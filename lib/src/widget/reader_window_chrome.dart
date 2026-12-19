@@ -26,7 +26,7 @@ class _ReaderWindowSessionState extends State<ReaderWindowSession> {
       _controller = controller;
       _retained = false;
     }
-    final geometry = NativeWindowGeometryScope.geometryOf(context);
+    final geometry = NativeWindowGeometryScope.liveGeometryOf(context);
     if (geometry != null) {
       // Capture the side rail before hiding status content. Retain this
       // ability across a fold during reading; ordinary compact iPhones keep
@@ -58,7 +58,7 @@ class _ReaderWindowSessionState extends State<ReaderWindowSession> {
 
   @override
   Widget build(BuildContext context) {
-    final geometry = NativeWindowGeometryScope.geometryOf(context);
+    final geometry = NativeWindowGeometryScope.liveGeometryOf(context);
     return ReaderWindowScope(
         edgeToEdge: _supportsEdgeChrome && geometry != null,
         child: widget.child);
@@ -98,7 +98,7 @@ class ReaderTopMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = ReaderWindowScope.isEdgeToEdge(context);
-    final geometry = NativeWindowGeometryScope.geometryOf(context);
+    final geometry = NativeWindowGeometryScope.liveGeometryOf(context);
     final media = MediaQuery.of(context);
     final height = toolbarHeight + (compact ? 0 : media.padding.top);
     final rightInset = compact
@@ -127,7 +127,9 @@ class ReaderTopMenu extends StatelessWidget {
       height: height,
       left: 0,
       right: 0,
-      child: MediaQuery(
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: MediaQuery(
         data: compact
             ? media.copyWith(
                 padding: media.padding.copyWith(top: 0, right: rightInset))
@@ -138,7 +140,7 @@ class ReaderTopMenu extends StatelessWidget {
                 padding:
                     EdgeInsets.only(right: math.max(0.0, reserve - rightInset)),
                 child: bar)),
-      ),
+      )),
     );
   }
 }
