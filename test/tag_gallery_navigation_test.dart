@@ -162,6 +162,46 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('compact nested route publishes the gallery before its first layout', (tester) async {
+    await mount(tester);
+    toRoute(Routes.details, arguments: gallery(1));
+    final route = adaptivePaneNavigation.compactTopRoute.value;
+    expect(route?.settings.name, Routes.details);
+    expect((route?.settings.arguments as DetailsPageArgument).galleryUrl.gid, 1);
+    await tester.pumpAndSettle();
+    backRoute(currentRoute: Routes.details);
+    expect(adaptivePaneNavigation.compactTopRoute.value?.settings.name, Routes.mobileLayoutV2);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('closing the cover viewer keeps the underlying detail in place', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    const anchor = ValueKey('detail-anchor');
+    await tester.pumpWidget(GetMaterialApp(navigatorKey: navigator, home: const Scaffold()));
+    navigator.currentState!.push(GetPageRoute<void>(
+      page: () => const Scaffold(body: Align(alignment: Alignment.centerLeft, child: Text('Details', key: anchor))),
+      transition: Transition.cupertino,
+      transitionDuration: const Duration(milliseconds: 300),
+    ));
+    await tester.pumpAndSettle();
+    final detail = find.byKey(anchor, skipOffstage: false);
+    final position = tester.getTopLeft(detail);
+
+    final cover = Routes.pages.singleWhere((page) => page.name == Routes.singleImagePage);
+    navigator.currentState!.push(GetPageRoute<void>(
+      page: () => const Scaffold(body: Text('Cover')),
+      transition: cover.transition,
+      showCupertinoParallax: cover.showCupertinoParallax,
+      transitionDuration: const Duration(milliseconds: 300),
+    ));
+    await tester.pumpAndSettle();
+    navigator.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getTopLeft(detail), position);
+    await tester.pumpAndSettle();
+  });
+
   for (final fixed in [false, true]) {
     testWidgets('A tag search B returns search A home: fixedPhone=$fixed', (t) async {
       await mount(t, fixed: fixed);
@@ -241,6 +281,29 @@ void main() {
     expect(find.text('gallery 1'), findsOneWidget);
     await finish(t);
   });
+  for (final fixed in [false, true]) {
+    testWidgets('returning Home from multilayer search clears the history in both modes: fixedPhone=$fixed', (t) async {
+      await mount(t, fixed: fixed);
+      for (final gid in [1, 2, 3]) {
+        await open(t, gid);
+        await tags(t);
+      }
+      expect(find.text('tag results'), findsOneWidget);
+
+      backFromSearchToHome();
+      await t.pumpAndSettle();
+
+      expect(find.text('home'), findsOneWidget);
+      expect(find.text('gallery 3'), findsNothing);
+      expect(find.text('tag results'), findsNothing);
+      if (!fixed) {
+        expect(adaptivePaneNavigation.topPageRoute(AdaptivePane.left)!.isFirst, isTrue);
+        expect(adaptivePaneNavigation.topPageRoute(AdaptivePane.right)!.settings.name, Routes.blank);
+      }
+      await finish(t);
+    });
+  }
+
   testWidgets('folding between tag navigation steps retains stacks and visible-route semantics', (t) async {
     await mount(t);
     await open(t, 1);

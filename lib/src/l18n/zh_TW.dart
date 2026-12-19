@@ -337,6 +337,10 @@ class zh_TW {
 
       /// style setting page
       'layoutMode': '佈局模式',
+      'pureBlackBackground': '純黑背景',
+      'pureBlackBackgroundDescription': '在深色模式下使用純黑頁面背景。',
+      'dashboardLiquidGlass': 'IOS液態玻璃風格',
+      'dashboardLiquidGlassDescription': '在 iPhone Duo 上啟用 UIKit 介面與系統液態玻璃控制項。關閉後恢復 Flutter 介面。',
       'enableTagZHTranslation': '開啟標籤中文翻譯',
       'version': '版本',
       'downloadTagTranslationHint': '下載資料中... 已下載: ',

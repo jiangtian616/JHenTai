@@ -1,3 +1,5 @@
+import '../../service/native_browse_service.dart';
+import '../../widget/native_glass_rail.dart';
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -12,8 +14,9 @@ import '../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../mixin/scroll_to_top_page_mixin.dart';
 import '../../mixin/scroll_to_top_state_mixin.dart';
 import '../../widget/eh_gallery_collection.dart';
+import '../../widget/native_gallery_list.dart';
 import '../../widget/scroll_body_safe_area.dart';
-import '../../widget/loading_state_indicator.dart';
+import '../../widget/loading_state_indicator.dart' hide WidgetBuilder;
 import 'base_page_logic.dart';
 import 'base_page_state.dart';
 
@@ -46,16 +49,31 @@ abstract class BasePage<L extends BasePageLogic, S extends BasePageState> extend
   @override
   Scroll2TopStateMixin get scroll2TopState => state;
 
+  bool get supportsNativeList => true;
+
+  bool usesNativeList(BuildContext context) {
+    final supported = NativeGalleryList.isEnabled(context);
+    return supportsNativeList && supported;
+  }
+
   @override
   Widget build(BuildContext context) {
     return GetBuilder<L>(
       global: false,
       init: logic,
-      builder: (_) => NativeWindowScaffold(
-        backgroundColor: UIConfig.backGroundColor(context),
-        appBar: showFilterButton || showJumpButton || showMenuButton || showTitle ? buildAppBar(context) : null,
-        body: ScrollBodySafeArea(extendToBottom: styleSetting.isInTabletLayout, child: buildBody(context)),
-        floatingActionButton: showScroll2TopButton ? buildFloatingActionButton() : null,
+      builder: (_) => buildPageChrome(
+        context,
+        (context) => Obx(() {
+          final native = usesNativeList(context);
+          return NativeWindowScaffold(
+            scrollsUnderHeader: true,
+            avoidBodyRight: !native,
+            backgroundColor: UIConfig.backGroundColor(context),
+            appBar: showFilterButton || showJumpButton || showMenuButton || showTitle ? buildAppBar(context) : null,
+            body: ScrollBodySafeArea(extendToBottom: styleSetting.isInTabletLayout, extendToRight: native, child: buildBody(context)),
+            floatingActionButton: showScroll2TopButton ? buildFloatingActionButton() : null,
+          );
+        }),
       ),
     );
   }
@@ -65,9 +83,13 @@ abstract class BasePage<L extends BasePageLogic, S extends BasePageState> extend
       leading: showMenuButton ? buildAppBarMenuButton(context) : null,
       title: showTitle ? Text(name!) : null,
       centerTitle: true,
-      actions: buildAppBarActions(),
+      actions: buildPageAppBarActions(context),
     );
   }
+
+  Widget buildPageChrome(BuildContext context, WidgetBuilder page) => page(context);
+
+  List<Widget> buildPageAppBarActions(BuildContext context) => buildAppBarActions();
 
   Widget buildAppBarMenuButton(BuildContext context) {
     return IconButton(
@@ -79,7 +101,13 @@ abstract class BasePage<L extends BasePageLogic, S extends BasePageState> extend
   List<Widget> buildAppBarActions() {
     return [
       if (showJumpButton && state.galleries.isNotEmpty) IconButton(icon: Icon(Icons.send, size: 20), onPressed: logic.handleTapJumpButton),
-      if (showFilterButton) IconButton(icon: const Icon(Icons.filter_alt_outlined, size: 28), onPressed: logic.handleTapFilterButton),
+      if (showFilterButton)
+        NativeToolbarControl(
+          id: 'filter',
+          button: GlassRailButton('filter', 'line.3.horizontal.decrease', 'filter'.tr, logic.handleTapFilterButton,
+            emphasized: state.searchConfigInitCompleter.isCompleted && NativeBrowseService.hasActiveFilters(state.searchConfig)),
+          child: IconButton(icon: const Icon(Icons.filter_alt_outlined, size: 28), onPressed: logic.handleTapFilterButton),
+        ),
     ];
   }
 
@@ -92,7 +120,22 @@ abstract class BasePage<L extends BasePageLogic, S extends BasePageState> extend
       id: logic.bodyId,
       global: false,
       init: logic,
-      builder: (_) => state.galleries.isEmpty && state.loadingState != LoadingState.idle
+      builder: (_) => Builder(builder: (context) => Obx(() {
+        if (usesNativeList(context)) {
+          final mode = styleSetting.pageListMode[state.route] ?? styleSetting.listMode.value;
+          return GetBuilder<L>(
+            id: logic.loadingStateId,
+            global: false,
+            init: logic,
+            builder: (_) => GetBuilder<L>(
+              id: logic.refreshStateId,
+              global: false,
+              init: logic,
+              builder: (_) => NativeGalleryList(logic: logic, mode: mode),
+            ),
+          );
+        }
+        return state.galleries.isEmpty && state.loadingState != LoadingState.idle
           ? buildCenterStatusIndicator()
           : NotificationListener<UserScrollNotification>(
               onNotification: logic.onUserScroll,
@@ -104,13 +147,15 @@ abstract class BasePage<L extends BasePageLogic, S extends BasePageState> extend
                   physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                   scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
                   slivers: <Widget>[
+                    const NativeHeaderInset(),
                     buildPullDownIndicator(),
                     buildGalleryCollection(context),
                     buildLoadMoreIndicator(),
                   ],
                 ),
               ),
-            ),
+            );
+      })),
     );
   }
 

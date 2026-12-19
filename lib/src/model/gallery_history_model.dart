@@ -44,18 +44,19 @@ class GalleryHistoryModel {
   }
 
   factory GalleryHistoryModel.fromJson(Map<String, dynamic> json) {
+    final rawTags = json["tags"];
     return GalleryHistoryModel(
-      galleryUrl: GalleryUrl.parse(json["galleryUrl"]),
-      title: json["title"],
-      category: json["category"],
-      coverUrl: json["coverUrl"],
-      pageCount: json["pageCount"],
-      rating: json["rating"],
-      language: json["language"],
-      uploader: json["uploader"],
-      publishTime: json["publishTime"],
-      isExpunged: json["isExpunged"],
-      tags: json["tags"].cast<String>(),
+      galleryUrl: GalleryUrl.parse(json["galleryUrl"].toString()),
+      title: json["title"]?.toString() ?? '',
+      category: json["category"]?.toString() ?? '',
+      coverUrl: json["coverUrl"]?.toString() ?? '',
+      pageCount: (json["pageCount"] as num?)?.toInt() ?? 0,
+      rating: (json["rating"] as num?)?.toDouble() ?? 0.0,
+      language: json["language"]?.toString() ?? '',
+      uploader: json["uploader"]?.toString() ?? '',
+      publishTime: json["publishTime"]?.toString() ?? '',
+      isExpunged: json["isExpunged"] == true,
+      tags: rawTags is List ? rawTags.where((e) => e != null).map((e) => e.toString()).toList() : <String>[],
     );
   }
 

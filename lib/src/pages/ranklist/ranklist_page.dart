@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 import 'package:jhentai/src/pages/base/base_page.dart';
 import 'package:jhentai/src/pages/ranklist/ranklist_page_logic.dart';
 import 'package:jhentai/src/pages/ranklist/ranklist_page_state.dart';
+import 'package:jhentai/src/widget/native_glass_rail.dart';
+import 'package:jhentai/src/widget/native_window_scaffold.dart';
 
 class RanklistPage extends BasePage {
   const RanklistPage({
@@ -19,29 +21,56 @@ class RanklistPage extends BasePage {
         );
 
   @override
-  RanklistPageLogic get logic => Get.put<RanklistPageLogic>(RanklistPageLogic(), permanent: true);
+  RanklistPageLogic get logic =>
+      Get.put<RanklistPageLogic>(RanklistPageLogic(), permanent: true);
 
   @override
   RanklistPageState get state => Get.find<RanklistPageLogic>().state;
 
   @override
   AppBar? buildAppBar(BuildContext context) {
+    final canJump = state.galleries.isNotEmpty;
     return AppBar(
       title: Text('${state.ranklistType.name.tr} ${'ranklist'.tr}'),
       centerTitle: true,
       leading: showMenuButton ? super.buildAppBarMenuButton(context) : null,
       actions: [
-        ...super.buildAppBarActions(),
-        PopupMenuButton(
-          tooltip: '',
-          initialValue: state.ranklistType,
-          onSelected: logic.handleChangeRanklist,
-          itemBuilder: (BuildContext context) => <PopupMenuEntry<RanklistType>>[
-            PopupMenuItem<RanklistType>(value: RanklistType.allTime, child: Center(child: Text('allTime'.tr))),
-            PopupMenuItem<RanklistType>(value: RanklistType.year, child: Center(child: Text('year'.tr))),
-            PopupMenuItem<RanklistType>(value: RanklistType.month, child: Center(child: Text('month'.tr))),
-            PopupMenuItem<RanklistType>(value: RanklistType.day, child: Center(child: Text('day'.tr))),
-          ],
+        NativeToolbarControl(
+          id: 'rankJump',
+          button: GlassRailButton(
+              'rankJump', 'location', 'jump'.tr, logic.handleTapJumpButton,
+              icon: Icons.send, enabled: canJump),
+          child: canJump
+              ? IconButton(
+                  icon: const Icon(Icons.send, size: 20),
+                  onPressed: logic.handleTapJumpButton)
+              : const SizedBox.shrink(),
+        ),
+        NativeToolbarControl(
+          id: 'rankSort',
+          button: GlassRailButton(
+            'rankSort',
+            'ellipsis',
+            'ranklist'.tr,
+            () {},
+            icon: Icons.more_vert,
+            menu: [
+              for (final type in RanklistType.values)
+                GlassRailMenuAction(type.name, type.name.tr, '',
+                    () => logic.handleChangeRanklist(type),
+                    selected: type == state.ranklistType),
+            ],
+          ),
+          child: PopupMenuButton<RanklistType>(
+            tooltip: 'ranklist'.tr,
+            initialValue: state.ranklistType,
+            onSelected: logic.handleChangeRanklist,
+            itemBuilder: (context) => [
+              for (final type in RanklistType.values)
+                PopupMenuItem(
+                    value: type, child: Center(child: Text(type.name.tr))),
+            ],
+          ),
         ),
       ],
     );

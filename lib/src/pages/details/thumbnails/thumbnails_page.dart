@@ -45,6 +45,7 @@ class ThumbnailsPage extends StatelessWidget with Scroll2TopPageMixin {
       builder: (_) => NativeWindowScaffold(
         backgroundColor: UIConfig.backGroundColor(context),
         appBar: buildAppBar(),
+        scrollsUnderHeader: true,
         body: buildBody(),
         floatingActionButton: buildFloatingActionButton(),
       ),
@@ -75,6 +76,7 @@ class ThumbnailsPage extends StatelessWidget with Scroll2TopPageMixin {
           controller: state.scrollController,
           scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
           slivers: [
+            const NativeHeaderInset(),
             if (state.thumbnails.isNotEmpty) _buildThumbnails(),
             _buildLoadingThumbnailIndicator(),
           ],

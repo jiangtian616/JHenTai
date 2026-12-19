@@ -1,14 +1,21 @@
-import 'package:jhentai/src/widget/native_window_title_inset.dart';
 import 'package:jhentai/src/widget/native_window_scaffold.dart';
+import 'package:jhentai/src/service/gallery_download/download_path_resolver.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:math';
+import 'dart:io';
 
 import 'package:animate_do/animate_do.dart';
+import 'package:collection/collection.dart';
+import 'package:extended_image/extended_image.dart' show getNetworkImageData;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:get/get.dart';
+import 'package:get/get_navigation/src/routes/get_transition_mixin.dart';
 import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/enum/eh_namespace.dart';
 import 'package:jhentai/src/extension/string_extension.dart';
@@ -30,6 +37,7 @@ import 'package:jhentai/src/widget/eh_wheel_speed_controller.dart';
 import 'package:jhentai/src/widget/icon_text_button.dart';
 import 'package:jhentai/src/widget/keep_alive.dart';
 import 'package:jhentai/src/widget/loading_state_indicator.dart';
+import 'package:jhentai/src/widget/native_gallery_list.dart' show NativeCoverFlightPlaceholder;
 
 import '../../database/database.dart';
 import '../../mixin/scroll_to_top_logic_mixin.dart';
@@ -38,12 +46,21 @@ import '../../service/gallery_download/gallery_download_service.dart';
 import '../../setting/preference_setting.dart';
 import '../../setting/style_setting.dart';
 import '../../utils/date_util.dart';
+import '../../utils/native_window_geometry.dart';
 import '../../utils/route_util.dart';
 import '../../utils/search_util.dart';
 import '../../utils/string_uril.dart';
 import '../../widget/eh_gallery_category_tag.dart';
+import '../../widget/adaptive_split_view.dart';
+import '../../widget/content_swipe_back.dart';
+import '../../widget/native_glass_rail.dart';
+import '../../widget/native_window_chrome.dart';
+import 'detail_presentation.dart';
 import 'details_page_logic.dart';
+import 'native_detail_content.dart';
 import 'details_page_state.dart';
+
+part 'native_soft_detail.dart';
 
 class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
   final String tag = newUUID();
@@ -70,17 +87,43 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
     return GetBuilder<DetailsPageLogic>(
       global: false,
       init: logic,
-      builder: (_) => NativeWindowScaffold(
-        appBar: buildAppBar(context),
-        body: buildBody(context),
-        avoidBodyRight: false,
-        floatingActionButton: buildFloatingActionButton(),
-      ),
+      builder: (_) => enableLocalTitleBlocking
+          ? _withMenuActions(context, (context, actions) => NativeGlassRail(
+                buttons: railButtons(MaterialLocalizations.of(context).moreButtonTooltip, actions.map((entry) => entry.native).toList()),
+                builder: (context, useRail) => _buildScaffold(context, useRail: useRail, actions: actions),
+              ))
+          : _buildScaffold(context),
     );
   }
 
-  AppBar buildAppBar(BuildContext context) {
+  static List<GlassRailButton> railButtons(String moreLabel, List<GlassRailMenuAction> menu) => [
+        GlassRailButton('back', 'chevron.left', 'back'.tr, () => backRoute(currentRoute: Routes.details), icon: Icons.arrow_back_ios_new),
+        GlassRailButton('detailMore', 'ellipsis', moreLabel, () {}, menu: menu, icon: Icons.more_horiz),
+      ];
+
+  static GlassRailMenuAction railShareAction(VoidCallback share) => GlassRailMenuAction('share', 'share'.tr, 'square.and.arrow.up', share, icon: Icons.share);
+
+  Widget _buildScaffold(BuildContext context, {bool useRail = false, List<_DetailMenuAction>? actions}) {
+    final window = NativeWindowGeometryScope.controllerOf(context)?.value;
+    if (actions != null && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS &&
+        window?.isDuoDevice == true && window?.supportsLiquidGlass == true && styleSetting.dashboardLiquidGlass.value) {
+      return _NativeSoftDetail(page: this, useRail: useRail, menu: actions);
+    }
+    return NativeWindowScaffold(
+      appBar: actions == null ? buildAppBar(context) : _galleryAppBar(useRail: useRail, actions: actions),
+      body: buildBody(context),
+      avoidBodyRight: false,
+      scrollsUnderHeader: true,
+      floatingActionButton: buildFloatingActionButton(),
+    );
+  }
+
+  AppBar buildAppBar(BuildContext context) => _galleryAppBar(useRail: false, actions: const []);
+
+  AppBar _galleryAppBar({required bool useRail, required List<_DetailMenuAction> actions}) {
     return AppBar(
+      automaticallyImplyLeading: !useRail,
+      automaticallyImplyActions: !useRail,
       title: GetBuilder<DetailsPageLogic>(
         id: DetailsPageLogic.galleryId,
         global: false,
@@ -92,125 +135,79 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
         ),
       ),
-      actions: [
-        _buildMenuButton(context),
+      actions: useRail || actions.isEmpty ? null : [
+        PopupMenuButton<_DetailMenuAction>(
+          itemBuilder: (_) => [
+            for (final action in actions)
+              PopupMenuItem(value: action, child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text(action.native.label), Icon(action.icon, size: 20)],
+              )),
+          ],
+          onSelected: (action) => action.native.onPressed(),
+        ),
       ],
     );
   }
 
-  Widget _buildMenuButton(BuildContext context) {
+  Widget _withMenuActions(BuildContext context, Widget Function(BuildContext context, List<_DetailMenuAction> actions) builder) {
+    final share = _DetailMenuAction(Icons.share, railShareAction(logic.shareGallery));
     return GetBuilder<DetailsPageLogic>(
       id: DetailsPageLogic.detailsId,
       global: false,
       init: logic,
-      builder: (_) {
-        if (state.galleryDetails == null && state.galleryMetadata == null) {
-          return const SizedBox();
-        }
-
+      builder: (logic) {
         return GetBuilder<ArchiveDownloadService>(
           id: '${ArchiveDownloadService.archiveStatusId}::${state.galleryUrl.gid}',
           builder: (_) => GetBuilder<GalleryDownloadService>(
             id: '${galleryDownloadService.galleryDownloadProgressId}::${state.galleryUrl.gid}',
-            builder: (_) {
-              bool containGallery = galleryDownloadService.containGallery(state.galleryUrl.gid);
-              bool containArchive = archiveDownloadService.containArchive(state.galleryUrl.gid);
-
-              return PopupMenuButton(
-                itemBuilder: (context) {
-                  return [
-                    if (state.galleryDetails != null)
-                      PopupMenuItem(
-                        value: 0,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [Text('jump'.tr), Icon(Icons.send, size: 20)],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: 1,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [Text('share'.tr), const Icon(Icons.share)],
-                      ),
-                    ),
-                    if (state.galleryDetails != null)
-                      PopupMenuItem(
-                        value: 2,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [Text('addTag'.tr), const Icon(Icons.bookmark_border)],
-                        ),
-                      ),
-                    if (containGallery || containArchive)
-                      PopupMenuItem(
-                        value: 3,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [Text('delete'.tr), const Icon(Icons.delete)],
-                        ),
-                      ),
-                    if (state.galleryDetails?.parentGalleryUrl != null || (state.galleryDetails?.childrenGalleries?.isNotEmpty ?? false))
-                      PopupMenuItem(
-                        value: 4,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [Text('history'.tr), const Icon(Icons.history)],
-                        ),
-                      ),
-                    if (state.galleryDetails != null)
-                      PopupMenuItem(
-                        value: 5,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [Text('blockThisGallery'.tr), const Icon(Icons.block)],
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: 6,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [Text('resetReadProgress'.tr), const Icon(Icons.restore)],
-                      ),
-                    ),
-                  ];
-                },
-                onSelected: (value) {
-                  if (value == 0) {
-                    logic.handleTapJumpButton();
-                  }
-                  if (value == 1) {
-                    logic.shareGallery();
-                  }
-                  if (value == 2) {
-                    logic.handleAddTag(context);
-                  }
-                  if (value == 3) {
-                    logic.handleTapDeleteDownload(
-                      context,
-                      state.galleryUrl.gid,
-                      containGallery ? DownloadPageGalleryType.download : DownloadPageGalleryType.archive,
-                    );
-                  }
-                  if (value == 4) {
-                    logic.handleTapHistoryButton(context);
-                  }
-                  if (value == 5) {
-                    logic.blockGallery();
-                  }
-                  if (value == 6) {
-                    logic.handleResetReadProgress();
-                  }
-                },
-              );
-            },
+            builder: (_) => Builder(builder: (context) {
+              if (state.galleryDetails == null && state.galleryMetadata == null) {
+                return builder(context, [share]);
+              }
+              final containGallery = galleryDownloadService.containGallery(state.galleryUrl.gid);
+              final containArchive = archiveDownloadService.containArchive(state.galleryUrl.gid);
+              return builder(context, [
+                if (state.galleryDetails != null)
+                  _DetailMenuAction(Icons.send, GlassRailMenuAction('jump', 'jump'.tr, 'paperplane', logic.handleTapJumpButton)),
+                share,
+                if (state.galleryDetails != null)
+                  _DetailMenuAction(Icons.bookmark_border, GlassRailMenuAction('tag', 'addTag'.tr, 'bookmark', () => logic.handleAddTag(context))),
+                if (containGallery || containArchive)
+                  _DetailMenuAction(Icons.delete, GlassRailMenuAction('delete', 'delete'.tr, 'trash', () => logic.handleTapDeleteDownload(
+                    context,
+                    state.galleryUrl.gid,
+                    containGallery ? DownloadPageGalleryType.download : DownloadPageGalleryType.archive,
+                  ), destructive: true)),
+                if (state.galleryDetails?.parentGalleryUrl != null || (state.galleryDetails?.childrenGalleries?.isNotEmpty ?? false))
+                  _DetailMenuAction(Icons.history, GlassRailMenuAction('history', 'history'.tr, 'clock.arrow.circlepath', () => logic.handleTapHistoryButton(context))),
+                if (state.galleryDetails != null)
+                  _DetailMenuAction(Icons.block, GlassRailMenuAction('block', 'blockThisGallery'.tr, 'nosign', logic.blockGallery)),
+                _DetailMenuAction(Icons.restore, GlassRailMenuAction('reset', 'resetReadProgress'.tr, 'arrow.counterclockwise', logic.handleResetReadProgress)),
+              ]);
+            }),
           ),
         );
       },
     );
   }
 
+  double _detailRailWidth(BuildContext context) {
+    final geometry = NativeWindowGeometryScope.geometryOf(context);
+    if (Theme.of(context).platform != TargetPlatform.iOS || geometry?.isDuoDevice != true || !NativeWindowPane.isTrailing(context)) {
+      return 0;
+    }
+    return styleSetting.dashboardLiquidGlass.value ? geometry!.glassRailContentInset : geometry!.railContentInset;
+  }
+
+  double _detailRightMargin(BuildContext context) => _detailRailWidth(context) == 0 ? UIConfig.detailPagePadding : 0;
+
   Widget buildBody(BuildContext context) {
+    final trailingInset = _detailRailWidth(context);
+    final rightMargin = _detailRightMargin(context);
+    Widget avoidRail(Widget sliver) => trailingInset == 0
+        ? sliver
+        : SliverPadding(padding: EdgeInsets.only(right: trailingInset), sliver: sliver);
     return NotificationListener<UserScrollNotification>(
       onNotification: logic.onUserScroll,
       child: EHWheelSpeedController(
@@ -221,18 +218,19 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
           controller: state.scrollController,
           scrollCacheExtent: const ScrollCacheExtent.pixels(250),
           slivers: [
+            const NativeHeaderInset(),
             CupertinoSliverRefreshControl(onRefresh: logic.handleRefresh),
-            if (preferenceSetting.showAllGalleryTitles.isTrue) _buildSubTitle(context),
-            buildDetail(context),
-            buildDivider(),
-            buildNewVersionHint(),
+            if (preferenceSetting.showAllGalleryTitles.isTrue) avoidRail(_buildSubTitle(context)),
+            avoidRail(buildDetail(context)),
+            avoidRail(buildDivider(rightMargin: rightMargin)),
+            avoidRail(buildNewVersionHint()),
             buildActions(context),
-            buildCopyRightRemovedHint(),
-            buildLoadingDetailsIndicator(),
-            buildTags(),
-            if (preferenceSetting.showComments.isTrue) buildComments(),
-            buildThumbnails(),
-            buildLoadingThumbnailIndicator(context),
+            avoidRail(buildCopyRightRemovedHint()),
+            avoidRail(buildLoadingDetailsIndicator()),
+            avoidRail(buildTags(rightMargin: rightMargin)),
+            if (preferenceSetting.showComments.isTrue) buildComments(trailingInset: trailingInset),
+            avoidRail(buildThumbnails(rightMargin: rightMargin)),
+            avoidRail(buildLoadingThumbnailIndicator(context)),
           ],
         ),
       ),
@@ -243,7 +241,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
     return SliverToBoxAdapter(
       child: Container(
         height: UIConfig.detailsPageHeaderHeight,
-        margin: const EdgeInsets.only(top: 12, left: UIConfig.detailPagePadding, right: UIConfig.detailPagePadding),
+        margin: EdgeInsets.only(top: 12, left: UIConfig.detailPagePadding, right: _detailRightMargin(context)),
         child: Row(
           children: [
             _buildCover(context),
@@ -314,8 +312,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        return NativeWindowTitleInset(
-            child: SelectableText(
+        return SelectableText(
           logic.mainTitleText,
           minLines: 1,
           maxLines: 5,
@@ -334,7 +331,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
 
             return toolbar;
           },
-        ).enableMouseDrag(withScrollBar: false));
+        ).enableMouseDrag(withScrollBar: false);
       },
     );
   }
@@ -343,7 +340,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
     return SliverToBoxAdapter(
       child: Container(
         height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: UIConfig.detailPagePadding),
+        padding: EdgeInsets.only(left: UIConfig.detailPagePadding, right: _detailRightMargin(context)),
         alignment: Alignment.centerLeft,
         child: GetBuilder<DetailsPageLogic>(
           id: DetailsPageLogic.detailsId,
@@ -371,8 +368,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
 
             return AnimatedSwitcher(
               duration: const Duration(milliseconds: UIConfig.detailsPageAnimationDuration),
-              child: NativeWindowTitleInset(
-                  child: SelectableText(
+              child: SelectableText(
                 subTitle,
                 minLines: 1,
                 maxLines: 2,
@@ -387,7 +383,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
 
                   return toolbar;
                 },
-              )),
+              ),
             );
           },
         ),
@@ -721,14 +717,18 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
           children: [
             Icon(Icons.cloud_upload, size: iconSize, color: UIConfig.detailsPageIconColor(context)),
             SizedBox(width: space),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: UIConfig.detailsPageAnimationDuration),
-              child: Text(
-                publishTime,
-                key: ValueKey(publishTime),
-                style: const TextStyle(fontSize: UIConfig.detailsPageInfoTextSize),
+            Flexible(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: UIConfig.detailsPageAnimationDuration),
+                child: Text(
+                  publishTime,
+                  key: ValueKey(publishTime),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: UIConfig.detailsPageInfoTextSize),
+                ),
               ),
-            )
+            ),
           ],
         );
       },
@@ -840,10 +840,10 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
     );
   }
 
-  Widget buildDivider() {
-    return const SliverPadding(
-      padding: EdgeInsets.only(top: 16, left: UIConfig.detailPagePadding, right: UIConfig.detailPagePadding),
-      sliver: SliverToBoxAdapter(child: Divider(height: 1)),
+  Widget buildDivider({double rightMargin = UIConfig.detailPagePadding}) {
+    return SliverPadding(
+      padding: EdgeInsets.only(top: 16, left: UIConfig.detailPagePadding, right: rightMargin),
+      sliver: const SliverToBoxAdapter(child: Divider(height: 1)),
     );
   }
 
@@ -879,16 +879,19 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
   }
 
   Widget buildActions(BuildContext context) {
+    final trailingInset = _detailRailWidth(context);
+    const leading = UIConfig.detailPagePadding;
+    final trailing = trailingInset == 0 ? UIConfig.detailPagePadding : trailingInset;
     return SliverToBoxAdapter(
       child: Container(
         height: UIConfig.detailsPageActionsHeight,
-        margin: const EdgeInsets.only(top: 20, bottom: 16, left: UIConfig.detailPagePadding, right: UIConfig.detailPagePadding),
+        margin: const EdgeInsets.only(top: 20, bottom: 16),
         child: LayoutBuilder(
-          builder: (_, BoxConstraints constraints) => ListView(
+          builder: (_, BoxConstraints constraints) => ContentSwipeBackExclusion(child: ListView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            itemExtent: max(UIConfig.detailsPageActionExtent, (constraints.maxWidth - UIConfig.detailPagePadding * 2) / 8),
-            padding: EdgeInsets.zero,
+            itemExtent: max(UIConfig.detailsPageActionExtent, (constraints.maxWidth - leading - trailing) / 8),
+            padding: EdgeInsets.only(left: leading, right: trailing),
             children: [
               _buildReadButton(context),
               _buildDownloadButton(context),
@@ -900,7 +903,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
               _buildTorrentButton(context),
               // _buildStatisticButton(context),
             ],
-          ).enableMouseDrag(withScrollBar: false),
+          ).enableMouseDrag(withScrollBar: false)),
         ),
       ),
     );
@@ -912,9 +915,6 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled =
-            state.galleryDetails?.pageCount == null && state.gallery?.pageCount == null && state.galleryMetadata?.pageCount == null;
-
         return GetBuilder<DetailsPageLogic>(
           id: DetailsPageLogic.readButtonId,
           global: false,
@@ -925,17 +925,17 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
               future: future,
               initialData: 0,
               builder: (_, AsyncSnapshot<int> snapshot) {
-                int readIndexRecord = snapshot.data ?? 0;
-                String text = (readIndexRecord == 0 ? 'read'.tr : 'P${readIndexRecord + 1}');
+                final control = GalleryDetailPresentation(logic, readIndex: snapshot.data ?? 0).control(GalleryDetailAction.read);
+                final disabled = !control.enabled;
 
                 return IconTextButton(
                   width: UIConfig.detailsPageActionExtent,
                   icon: Icon(
-                    Icons.visibility,
+                    control.icon,
                     color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context),
                   ),
                   text: Text(
-                    text,
+                    control.title,
                     style: TextStyle(
                       fontSize: UIConfig.detailsPageActionTextSize,
                       color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -958,39 +958,23 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails?.pageCount == null && state.gallery?.pageCount == null;
-
         return GetBuilder<GalleryDownloadService>(
           id: '${galleryDownloadService.galleryDownloadProgressId}::${state.galleryUrl.gid}',
           builder: (_) {
-            GalleryDownloadProgress? downloadProgress = galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid]?.downloadProgress;
-
-            String text = downloadProgress == null
-                ? 'download'.tr
-                : downloadProgress.downloadStatus == DownloadStatus.paused
-                    ? 'resume'.tr
-                    : downloadProgress.downloadStatus == DownloadStatus.downloading
-                        ? 'pause'.tr
-                        : state.galleryDetails?.newVersionGalleryUrl == null
-                            ? 'finished'.tr
-                            : 'update'.tr;
-
-            Icon icon = downloadProgress == null
-                ? Icon(Icons.download,
-                    color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context))
-                : downloadProgress.downloadStatus == DownloadStatus.paused
-                    ? Icon(Icons.play_circle_outline, color: UIConfig.resumePauseButtonColor(context))
-                    : downloadProgress.downloadStatus == DownloadStatus.downloading
-                        ? Icon(Icons.pause_circle_outline, color: UIConfig.resumePauseButtonColor(context))
-                        : state.galleryDetails?.newVersionGalleryUrl == null
-                            ? Icon(Icons.done, color: UIConfig.resumePauseButtonColor(context))
-                            : Icon(Icons.auto_awesome, color: UIConfig.alertColor(context));
+            final presentation = GalleryDetailPresentation(logic);
+            final control = presentation.control(GalleryDetailAction.download);
+            final disabled = !control.enabled;
+            final color = switch (control.icon) {
+              Icons.auto_awesome => UIConfig.alertColor(context),
+              Icons.done || Icons.pause_circle_outline || Icons.play_circle_outline => UIConfig.resumePauseButtonColor(context),
+              _ => disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context),
+            };
 
             return IconTextButton(
               width: UIConfig.detailsPageActionExtent,
-              icon: icon,
+              icon: Icon(control.icon, color: color),
               text: Text(
-                text,
+                control.title,
                 style: TextStyle(
                   fontSize: UIConfig.detailsPageActionTextSize,
                   color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -1013,16 +997,17 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails == null && state.gallery == null;
-        int? favoriteTagIndex = state.galleryDetails?.favoriteTagIndex ?? state.gallery?.favoriteTagIndex;
-        String? favoriteTagName = state.galleryDetails?.favoriteTagName ?? state.gallery?.favoriteTagName;
+        final presentation = GalleryDetailPresentation(logic);
+        final control = presentation.control(GalleryDetailAction.favorite);
+        final disabled = !control.enabled;
+        final favoriteTagIndex = presentation.favoriteIndex;
 
         return LoadingStateIndicator(
           loadingState: state.favoriteState,
           idleWidgetBuilder: () => IconTextButton(
             width: UIConfig.detailsPageActionExtent,
             icon: Icon(
-              favoriteTagIndex != null ? Icons.favorite : Icons.favorite_border,
+              control.icon,
               color: disabled
                   ? UIConfig.detailsPageActionDisabledIconColor(context)
                   : favoriteTagIndex != null
@@ -1030,7 +1015,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
                       : UIConfig.detailsPageActionIconColor(context),
             ),
             text: Text(
-              favoriteTagName ?? 'favorite'.tr,
+              control.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1041,9 +1026,9 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
             ),
             onPressed: disabled ? null : () => logic.handleTapFavorite(useDefault: preferenceSetting.enableDefaultFavorite.isTrue),
             onLongPress:
-                disabled || preferenceSetting.enableDefaultFavorite.isFalse ? null : () => logic.handleTapFavorite(useDefault: false),
+                disabled || !control.longPress ? null : () => logic.handleTapFavorite(useDefault: false),
             onSecondaryTap:
-                disabled || preferenceSetting.enableDefaultFavorite.isFalse ? null : () => logic.handleTapFavorite(useDefault: false),
+                disabled || !control.longPress ? null : () => logic.handleTapFavorite(useDefault: false),
           ),
           errorWidgetSameWithIdle: true,
         );
@@ -1057,24 +1042,24 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails == null && state.gallery == null;
-        bool hasRated = state.galleryDetails?.hasRated ?? state.gallery?.hasRated ?? false;
-        double? rating = state.galleryDetails?.rating ?? state.gallery?.rating ?? state.galleryMetadata?.rating;
+        final presentation = GalleryDetailPresentation(logic);
+        final control = presentation.control(GalleryDetailAction.rating);
+        final disabled = !control.enabled;
 
         return LoadingStateIndicator(
           loadingState: state.ratingState,
           idleWidgetBuilder: () => IconTextButton(
             width: UIConfig.detailsPageActionExtent,
             icon: Icon(
-              hasRated ? Icons.star : Icons.star_border,
+              control.icon,
               color: disabled
                   ? UIConfig.detailsPageActionDisabledIconColor(context)
-                  : hasRated
+                  : presentation.hasRated
                       ? UIConfig.alertColor(context)
                       : UIConfig.detailsPageActionIconColor(context),
             ),
             text: Text(
-              hasRated ? rating!.toString() : 'rating'.tr,
+              control.title,
               style: TextStyle(
                 fontSize: UIConfig.detailsPageActionTextSize,
                 color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -1095,31 +1080,22 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails == null;
-
         return GetBuilder<ArchiveDownloadService>(
           id: '${ArchiveDownloadService.archiveStatusId}::${state.galleryUrl.gid}',
           builder: (_) {
-            ArchiveStatus? archiveStatus = archiveDownloadService.archiveDownloadInfos[state.galleryUrl.gid]?.archiveStatus;
-
-            String text = archiveStatus == null ? 'archive'.tr : archiveStatus.name.tr;
-
-            Icon icon = archiveStatus == null
-                ? Icon(Icons.archive,
-                    color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context))
-                : archiveStatus == ArchiveStatus.needReUnlock
-                    ? Icon(Icons.lock_open, color: UIConfig.alertColor(context))
-                    : archiveStatus == ArchiveStatus.paused
-                        ? Icon(Icons.play_circle_outline, color: UIConfig.resumePauseButtonColor(context))
-                        : archiveStatus == ArchiveStatus.completed
-                            ? Icon(Icons.done, color: UIConfig.resumePauseButtonColor(context))
-                            : Icon(Icons.pause_circle_outline, color: UIConfig.resumePauseButtonColor(context));
+            final control = GalleryDetailPresentation(logic).control(GalleryDetailAction.archive);
+            final disabled = !control.enabled;
+            final color = switch (control.icon) {
+              Icons.lock_open => UIConfig.alertColor(context),
+              Icons.archive => disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context),
+              _ => UIConfig.resumePauseButtonColor(context),
+            };
 
             return IconTextButton(
               width: UIConfig.detailsPageActionExtent,
-              icon: icon,
+              icon: Icon(control.icon, color: color),
               text: Text(
-                text,
+                control.title,
                 style: TextStyle(
                   fontSize: UIConfig.detailsPageActionTextSize,
                   color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -1142,14 +1118,15 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails == null;
+        final control = GalleryDetailPresentation(logic).control(GalleryDetailAction.hh);
+        final disabled = !control.enabled;
 
         return IconTextButton(
           width: UIConfig.detailsPageActionExtent,
-          icon: Icon(Icons.cloud_download,
+          icon: Icon(control.icon,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context)),
           text: Text(
-            'H@H',
+            control.title,
             style: TextStyle(
               fontSize: UIConfig.detailsPageActionTextSize,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -1168,14 +1145,15 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.gallery == null && state.galleryDetails == null && state.galleryMetadata == null;
+        final control = GalleryDetailPresentation(logic).control(GalleryDetailAction.similar);
+        final disabled = !control.enabled;
 
         return IconTextButton(
           width: UIConfig.detailsPageActionExtent,
-          icon: Icon(Icons.saved_search,
+          icon: Icon(control.icon,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context)),
           text: Text(
-            'similar'.tr,
+            control.title,
             style: TextStyle(
               fontSize: UIConfig.detailsPageActionTextSize,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
@@ -1194,23 +1172,22 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       global: false,
       init: logic,
       builder: (_) {
-        bool disabled = state.galleryDetails == null || state.galleryDetails!.torrentCount == '0';
-
-        String text = '${'torrent'.tr}(${state.galleryDetails?.torrentCount ?? '.'})';
+        final control = GalleryDetailPresentation(logic).control(GalleryDetailAction.torrent);
+        final disabled = !control.enabled;
 
         return IconTextButton(
           width: UIConfig.detailsPageActionExtent,
-          icon: Icon(Icons.file_present,
+          icon: Icon(control.icon,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionIconColor(context)),
           text: Text(
-            text,
+            control.title,
             style: TextStyle(
               fontSize: UIConfig.detailsPageActionTextSize,
               color: disabled ? UIConfig.detailsPageActionDisabledIconColor(context) : UIConfig.detailsPageActionTextColor(context),
               height: 1,
             ),
           ),
-          onPressed: disabled || state.galleryDetails!.torrentCount == '0' ? null : logic.handleTapTorrent,
+          onPressed: disabled ? null : logic.handleTapTorrent,
         );
       },
     );
@@ -1278,7 +1255,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
     );
   }
 
-  Widget buildTags() {
+  Widget buildTags({double rightMargin = UIConfig.detailPagePadding}) {
     return SliverToBoxAdapter(
       child: GetBuilder<DetailsPageLogic>(
         id: DetailsPageLogic.detailsId,
@@ -1308,7 +1285,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
                   ).marginOnly(top: 10),
                 )
                 .toList(),
-          ).fadeIn().marginSymmetric(horizontal: UIConfig.detailPagePadding);
+          ).fadeIn().marginOnly(left: UIConfig.detailPagePadding, right: rightMargin);
         },
       ),
     );
@@ -1341,7 +1318,9 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
         .toList();
   }
 
-  Widget buildComments() {
+  Widget buildComments({double trailingInset = 0}) {
+    const leading = UIConfig.detailPagePadding;
+    final trailing = trailingInset == 0 ? UIConfig.detailPagePadding : trailingInset;
     return SliverToBoxAdapter(
       child: GetBuilder<DetailsPageLogic>(
         id: DetailsPageLogic.detailsId,
@@ -1358,11 +1337,14 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
             children: [
               SizedBox(
                 height: UIConfig.detailsPageCommentIndicatorHeight,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => toRoute(Routes.comment, arguments: state.galleryDetails!.comments),
-                    child: Text(state.galleryDetails!.comments.isEmpty ? 'noComments'.tr : 'allComments'.tr),
+                child: Padding(
+                  padding: EdgeInsets.only(left: leading, right: trailing),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => toRoute(Routes.comment, arguments: state.galleryDetails!.comments),
+                      child: Text(state.galleryDetails!.comments.isEmpty ? 'noComments'.tr : 'allComments'.tr),
+                    ),
                   ),
                 ),
               ),
@@ -1371,9 +1353,10 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
                   onTap: () => toRoute(Routes.comment, arguments: state.galleryDetails!.comments),
                   child: SizedBox(
                     height: UIConfig.detailsPageCommentsRegionHeight,
-                    child: ListView.builder(
+                    child: ContentSwipeBackExclusion(child: ListView.builder(
                       scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.zero,
+                      padding: EdgeInsets.only(left: leading, right: trailing),
+                      physics: const BouncingScrollPhysics(),
                       itemExtent: UIConfig.detailsPageCommentsWidth,
                       itemCount: state.galleryDetails!.comments.length,
                       itemBuilder: (BuildContext context, int index) => EHComment(
@@ -1385,17 +1368,17 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
                             logic.onCommentVoted(state.galleryDetails!.comments[index], isVotingUp, score),
                         onBlockUser: () => logic.blockUser(state.galleryDetails!.comments[index]),
                       ),
-                    ).enableMouseDrag(withScrollBar: false),
+                    ).enableMouseDrag(withScrollBar: false)),
                   ),
                 ),
             ],
-          ).fadeIn().marginSymmetric(horizontal: UIConfig.detailPagePadding);
+          ).fadeIn();
         },
       ),
     );
   }
 
-  Widget buildThumbnails() {
+  Widget buildThumbnails({double rightMargin = UIConfig.detailPagePadding}) {
     return GetBuilder<DetailsPageLogic>(
       id: DetailsPageLogic.detailsId,
       global: false,
@@ -1405,7 +1388,7 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
         global: false,
         init: logic,
         builder: (_) => SliverPadding(
-          padding: const EdgeInsets.only(top: 36, left: UIConfig.detailPagePadding, right: UIConfig.detailPagePadding),
+          padding: EdgeInsets.only(top: 36, left: UIConfig.detailPagePadding, right: rightMargin),
           sliver: state.galleryDetails == null
               ? const SliverToBoxAdapter()
               : SliverGrid(
@@ -1495,4 +1478,10 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
       ),
     );
   }
+}
+
+class _DetailMenuAction {
+  const _DetailMenuAction(this.icon, this.native);
+  final IconData icon;
+  final GlassRailMenuAction native;
 }

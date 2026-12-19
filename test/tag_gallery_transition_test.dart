@@ -2,13 +2,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:jhentai/src/utils/adaptive_pane_hero_controller.dart';
-import 'package:jhentai/src/widget/native_window_scaffold.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/model/jh_layout.dart';
 import 'package:jhentai/src/pages/details/details_page_logic.dart';
 import 'package:jhentai/src/pages/home_page.dart';
+import 'package:jhentai/src/pages/search/mobile_v2/search_page_mobile_v2.dart';
 import 'package:jhentai/src/routes/eh_page.dart';
 import 'package:jhentai/src/routes/routes.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
@@ -40,20 +40,22 @@ class _PaintedDetail extends StatefulWidget {
 class _PaintedDetailState extends State<_PaintedDetail> {
   final retained = Object();
   @override
-  Widget build(BuildContext context) => NativeWindowScaffold(
-    backgroundColor: widget.gid == 1
-        ? Colors.red
-        : widget.gid == 2
-        ? Colors.blue
-        : Colors.purple,
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        Text('gallery ${widget.gid}', style: const TextStyle(color: Colors.white)),
-        Positioned(left: 180, top: 200, width: 120, height: 160, child: cover(widget.gid, detail: true)),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) => AdaptivePaneRouteVisibility(
+        child: Scaffold(
+          backgroundColor: widget.gid == 1
+              ? Colors.red
+              : widget.gid == 2
+                  ? Colors.blue
+                  : Colors.purple,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              Text('gallery ${widget.gid}', style: const TextStyle(color: Colors.white)),
+              Positioned(left: 180, top: 200, width: 120, height: 160, child: cover(widget.gid, detail: true)),
+            ],
+          ),
+        ),
+      );
 }
 
 Widget detail() => _PaintedDetail(
@@ -64,7 +66,7 @@ Widget search() => Scaffold(
   backgroundColor: Colors.green,
   body: Stack(
     children: [
-      const Text('tag results'),
+      Builder(builder: (context) => Text('tag results', key: ValueKey<Object?>(ModalRoute.of(context)?.settings.arguments))),
       for (final gid in [2, 3]) Positioned(left: 20 + (gid - 2) * 110, top: 120, width: 80, height: 100, child: cover(gid)),
     ],
   ),
@@ -179,6 +181,29 @@ Future<({int red, int blue, int green})> pixels(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('search shows its toolbar before mounting the initial content', (tester) async {
+    const duration = Duration(milliseconds: 300);
+    const toolbar = ValueKey('search-toolbar');
+    const results = ValueKey('search-results');
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, home: const SizedBox()));
+    navigator.currentState!.push(PageRouteBuilder<void>(
+      transitionDuration: duration,
+      pageBuilder: (_, __, ___) => SearchEntrance(
+        builder: (_, entered) => Column(children: [
+          const SizedBox(key: toolbar),
+          if (entered) const SizedBox(key: results),
+        ]),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.byKey(toolbar), findsOneWidget);
+    expect(find.byKey(results), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byKey(results), findsOneWidget);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late LayoutMode oldActual, oldPreferred;
   setUp(() {
@@ -309,6 +334,55 @@ void main() {
     expect(find.text('tag results'), findsOneWidget);
     await finish(t);
   });
+  testWidgets('tag search and its source gallery remain painted after releasing a partial return', (t) async {
+    await mount(t);
+    await tags(t);
+    await open(t, 1);
+    toRoute(Routes.mobileV2Search, arguments: 'second search', preventDuplicates: false);
+    await t.pumpAndSettle();
+    final search = adaptivePaneNavigation.topPageRoute(AdaptivePane.left)!;
+    final title = find.byKey(const ValueKey<Object?>('second search'));
+    final titleX = t.getTopLeft(title).dx;
+    final swipe = await t.startGesture(const Offset(5, 400));
+    await swipe.moveBy(const Offset(50, 0));
+    await t.pump(const Duration(milliseconds: 16));
+    await swipe.moveBy(const Offset(254, 0));
+    await t.pump(const Duration(milliseconds: 16));
+    final releaseProgress = search.animation!.value;
+    expect(releaseProgress, inExclusiveRange(0, 0.5));
+    expect(t.getTopLeft(title).dx - titleX, closeTo(430 * (1 - releaseProgress), 1));
+    await swipe.up();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    final painted = await pixels(t);
+    expect(painted.red, greaterThan(100));
+    expect(painted.green, greaterThan(100));
+    expect(search.animation!.value, inExclusiveRange(0, releaseProgress));
+    await t.pumpAndSettle();
+    expect(find.text('gallery 1'), findsOneWidget);
+    expect(adaptivePaneNavigation.leftTagReturnRoute, isNull);
+    await finish(t);
+  });
+
+  testWidgets('tag search back button renders intermediate transition frames', (t) async {
+    await mount(t);
+    await tags(t);
+    await open(t, 1);
+    toRoute(Routes.mobileV2Search, arguments: 'tag search to close', preventDuplicates: false);
+    await t.pumpAndSettle();
+    final outgoing = adaptivePaneNavigation.topPageRoute(AdaptivePane.left)!;
+    await back(t, Routes.mobileV2Search, settle: false);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 96));
+    final frame = await pixels(t);
+    expect(outgoing.animation!.value, inExclusiveRange(0, 1));
+    expect(frame.red, greaterThan(100), reason: 'source gallery should paint below the outgoing search');
+    expect(frame.green, greaterThan(100), reason: 'outgoing search should remain visible during its reverse');
+    await t.pumpAndSettle();
+    expect(find.text('gallery 1'), findsOneWidget);
+    await finish(t);
+  });
+
   testWidgets('folding mid-transition preserves stacks and hides stale detail when folded again', (t) async {
     await mount(t);
     await open(t, 1);

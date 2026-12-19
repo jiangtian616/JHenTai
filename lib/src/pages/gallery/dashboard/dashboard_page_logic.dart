@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/extension/dio_exception_extension.dart';
 import 'package:jhentai/src/pages/base/base_page_logic.dart';
+import 'package:jhentai/src/service/gallery_search_service.dart';
 import 'package:jhentai/src/pages/gallery/dashboard/dashboard_page_state.dart';
 import 'package:jhentai/src/pages/ranklist/ranklist_page_state.dart';
 
@@ -27,7 +28,7 @@ class DashboardPageLogic extends BasePageLogic {
   bool get useSearchConfig => true;
 
   @override
-  String get searchConfigKey => 'DashboardPageLogic';
+  String get searchConfigKey => GallerySearchService.dashboardConfigKey;
 
   @override
   DashboardPageState state = DashboardPageState();

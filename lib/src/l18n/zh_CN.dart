@@ -337,6 +337,10 @@ class zh_CN {
 
       /// style setting page
       'layoutMode': '布局模式',
+      'pureBlackBackground': '纯黑背景',
+      'pureBlackBackgroundDescription': '在深色模式下使用纯黑页面背景。',
+      'dashboardLiquidGlass': 'IOS液态玻璃风格',
+      'dashboardLiquidGlassDescription': '在 iPhone Duo 上启用 UIKit 界面与系统液态玻璃控件。关闭后恢复 Flutter 界面。',
       'enableTagZHTranslation': '开启标签中文翻译',
       'version': '版本',
       'downloadTagTranslationHint': '下载数据中... 已下载: ',

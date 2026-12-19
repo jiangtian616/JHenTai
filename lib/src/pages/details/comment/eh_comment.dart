@@ -27,8 +27,10 @@ import '../../../exception/eh_site_exception.dart';
 import '../../../model/gallery_comment.dart';
 import '../../../network/eh_request.dart';
 import '../../../utils/check_util.dart';
+import '../../../setting/style_setting.dart';
 import '../../../setting/user_setting.dart';
 import '../../../service/log.dart';
+import '../../../utils/native_window_geometry.dart';
 import '../../../utils/route_util.dart';
 
 const double imageMinHeight = 100;
@@ -58,7 +60,11 @@ class EHComment extends StatefulWidget {
 class _EHCommentState extends State<EHComment> {
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final glass = styleSetting.dashboardLiquidGlass.value && NativeWindowGeometryScope.geometryOf(context)?.supportsLiquidGlass == true;
     Widget child = Card(
+      color: glass ? theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow : null,
+      surfaceTintColor: glass ? Colors.transparent : null,
       elevation: 2,
       child: Column(
         mainAxisSize: MainAxisSize.min,

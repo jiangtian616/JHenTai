@@ -38,6 +38,7 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
       appBar: buildAppBar(context),
+      scrollsUnderHeader: true,
       body: buildBody(context),
       floatingActionButton: buildFloatingActionButton(),
       bottomNavigationBar: buildGridBottomAppBar(context),
@@ -47,18 +48,12 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       centerTitle: true,
-      leading: styleSetting.isInV2Layout
-          ? IconButton(
-              icon: isRouteAtTop(Routes.download) ? const Icon(Icons.arrow_back) : Icon(Icons.menu, size: 20),
-              onPressed: () {
-                if (isRouteAtTop(Routes.download)) {
-                  backRoute(currentRoute: Routes.download);
-                } else {
-                  TapMenuButtonNotification().dispatch(context);
-                }
-              },
-            )
-          : null,
+      automaticallyImplyLeading: downloadPageImpliesBack,
+      leading: !styleSetting.isInV2Layout || !downloadPageImpliesBack
+          ? null
+          : isRouteAtTop(Routes.download)
+              ? BackButton(onPressed: () => backRoute(currentRoute: Routes.download))
+              : IconButton(icon: const Icon(Icons.menu, size: 20), onPressed: () => TapMenuButtonNotification().dispatch(context)),
       titleSpacing: 0,
       title: DownloadPageSegmentControl(galleryType: galleryType),
       actions: buildAppBarActions(context),
@@ -78,11 +73,11 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
           onNotification: logic.onUserScroll,
           child: EHWheelSpeedController(
             controller: state.scrollController,
-            child: Obx(
+            child: Builder(builder: (bodyContext) => Obx(
               () => DraggableGridViewBuilder(
                 key: PageStorageKey(state.currentGroup),
                 controller: state.scrollController,
-                padding: const EdgeInsets.only(left: 12, right: 16, bottom: 24),
+                padding: NativeHeaderInset.paddingOf(bodyContext, const EdgeInsets.only(left: 12, right: 16, bottom: 24)),
                 children: getChildren(context),
                 dragFeedback: (List<DraggableGridItem> list, int index) {
                   return SizedBox(
@@ -136,7 +131,7 @@ mixin GridBasePage on StatelessWidget implements Scroll2TopPageMixin {
                             childAspectRatio: UIConfig.downloadPageGridViewCardAspectRatio,
                           ),
               ),
-            ),
+            )),
           ),
         ),
       ),

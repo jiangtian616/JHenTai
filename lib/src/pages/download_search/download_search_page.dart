@@ -31,14 +31,18 @@ class DownloadSearchPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
-      appBar: AppBar(centerTitle: true, title: Text('search'.tr)),
-      body: Column(
-        children: [
-          _buildSearchField(),
-          const SizedBox(height: 10),
-          Expanded(child: _buildBody()),
-        ],
+      appBar: AppBar(
+        centerTitle: true,
+        title: Text('search'.tr),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(58),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _buildSearchField(),
+          ),
+        ),
       ),
+      body: _buildBody(),
     );
   }
 
@@ -80,6 +84,7 @@ class DownloadSearchPage extends StatelessWidget {
           controller: logic.scrollController,
           scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
           slivers: [
+            const NativeHeaderInset(),
             SliverList.separated(
               itemBuilder: (context, index) => _buildGallery(context, state.galleries[index]),
               separatorBuilder: (context, index) => const SizedBox(height: 10),

@@ -42,6 +42,10 @@ class FavoritePageLogic extends BasePageLogic {
       return;
     }
 
+    await applySortOrder(result);
+  }
+
+  Future<void> applySortOrder(FavoriteSortOrder order) async {
     if (state.refreshState == LoadingState.loading) {
       return;
     }
@@ -60,7 +64,7 @@ class FavoritePageLogic extends BasePageLogic {
     updateSafely();
 
     try {
-      await ehRequest.requestChangeFavoriteSortOrder(result, parser: EHSpiderParser.galleryPage2GalleryPageInfo);
+      await ehRequest.requestChangeFavoriteSortOrder(order, parser: EHSpiderParser.galleryPage2GalleryPageInfo);
     } on DioException catch (e) {
       /// handle with domain fronting, manually load more
       if (e.response?.statusCode == 403 && e.response!.redirects.isNotEmpty) {

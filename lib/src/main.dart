@@ -55,7 +55,6 @@ import 'package:jhentai/src/setting/super_resolution_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/widget/app_manager.dart';
 
-import 'config/theme_config.dart';
 import 'network/archive_bot_request.dart';
 
 List<JHLifeCircleBean> lifeCircleBeans = [
@@ -132,11 +131,14 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mode = styleSetting.themeMode.value;
+    final lightTheme = styleSetting.themeFor(Brightness.light);
+    final darkTheme = styleSetting.themeFor(Brightness.dark);
     Widget app = GetMaterialApp(
       title: 'JHenTai',
-      themeMode: styleSetting.themeMode.value,
-      theme: ThemeConfig.theme(styleSetting.lightThemeColor.value, Brightness.light),
-      darkTheme: ThemeConfig.theme(styleSetting.darkThemeColor.value, Brightness.dark),
+      themeMode: mode,
+      theme: lightTheme,
+      darkTheme: darkTheme,
 
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -157,10 +159,19 @@ class MyApp extends StatelessWidget {
       getPages: Routes.pages,
       initialRoute: securitySetting.enablePasswordAuth.isTrue || securitySetting.enableBiometricAuth.isTrue ? Routes.lock : Routes.home,
       navigatorObservers: [GetXRouterObserver(), NativeWindowRouteObserver()],
-      builder: (context, child) => NativeWindowChrome(
-        onDiagnostic: (data) => log.info('Native window geometry: $data'),
-        child: AppManager(child: child!),
-      ),
+      builder: (context, child) {
+        final app = NativeWindowChrome(
+          onDiagnostic: (data) => log.info('Native window geometry: $data'),
+          child: AppManager(child: child!),
+        );
+        if (!Platform.isIOS) return app;
+        return Obx(() => _LaunchAppearance(
+              light: styleSetting.themeFor(Brightness.light).scaffoldBackgroundColor,
+              dark: styleSetting.themeFor(Brightness.dark).scaffoldBackgroundColor,
+              mode: styleSetting.themeMode.value,
+              child: app,
+            ));
+      },
 
       /// enable swipe back feature
       popGesture: preferenceSetting.enableSwipeBackGesture.isTrue,
@@ -177,6 +188,56 @@ class MyApp extends StatelessWidget {
     }
     return app;
   }
+}
+
+class _LaunchAppearance extends StatefulWidget {
+  const _LaunchAppearance({required this.light, required this.dark, required this.mode, required this.child});
+
+  final Color light;
+  final Color dark;
+  final ThemeMode mode;
+  final Widget child;
+
+  @override
+  State<_LaunchAppearance> createState() => _LaunchAppearanceState();
+}
+
+class _LaunchAppearanceState extends State<_LaunchAppearance> {
+  (int, int, bool?)? _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _save();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LaunchAppearance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _save();
+  }
+
+  void _save() {
+    final mode = widget.mode;
+    final next = (widget.light.toARGB32(), widget.dark.toARGB32(), mode == ThemeMode.system ? null : mode == ThemeMode.dark);
+    if (next == _saved) return;
+    _saved = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || next != _saved) return;
+      try {
+        await const MethodChannel('top.jtmonster.jhentai/window_geometry').invokeMethod<void>('saveLaunchAppearance', {
+          'light': next.$1,
+          'dark': next.$2,
+          'darkOverride': next.$3,
+        });
+      } on MissingPluginException {
+        // The native launch surface is only registered in Runner.
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 List<JHLifeCircleBean> topologicalSort(List<JHLifeCircleBean> lifeCircleBeans) {

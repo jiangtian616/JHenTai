@@ -14,6 +14,7 @@ class GalleryImagePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
+      scrollsUnderHeader: false,
       appBar: AppBar(),
       body: () {
         return GetBuilder<GalleryImagePageLogic>(builder: (_) {

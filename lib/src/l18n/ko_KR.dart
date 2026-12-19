@@ -326,6 +326,10 @@ class ko_KR {
 
       /// Layout
       'layoutMode': '레이아웃 모드',
+      'pureBlackBackground': '완전한 검은색 배경',
+      'pureBlackBackgroundDescription': '다크 모드에서 페이지 배경을 검은색으로 표시합니다.',
+      'dashboardLiquidGlass': 'iOS 리퀴드 글래스 스타일',
+      'dashboardLiquidGlassDescription': 'iPhone Duo에서 UIKit 인터페이스와 시스템 리퀴드 글래스 컨트롤을 사용합니다. 끄면 Flutter 인터페이스를 사용합니다.',
       'mobileLayoutV2Name': '모바일',
       'mobileLayoutV2Desc': '단일 리스트',
       'mobileLayoutName': '모바일(구형)',

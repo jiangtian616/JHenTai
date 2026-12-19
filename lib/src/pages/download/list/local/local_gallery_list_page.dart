@@ -34,21 +34,26 @@ class LocalGalleryListPage extends StatelessWidget with Scroll2TopPageMixin {
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
       appBar: buildAppBar(context),
+      scrollsUnderHeader: true,
       body: buildBody(),
       floatingActionButton: buildFloatingActionButton(),
     );
   }
 
   AppBar buildAppBar(BuildContext context) {
+    final canGoBack = downloadPageImpliesBack && ModalRoute.of(context)?.impliesAppBarDismissal == true;
+    final help = IconButton(
+      icon: const Icon(Icons.help),
+      onPressed: () => toast((GetPlatform.isIOS || GetPlatform.isMacOS) ? 'localGalleryHelpInfo4iOSAndMacOS'.tr : 'localGalleryHelpInfo'.tr, isShort: false),
+    );
     return AppBar(
       centerTitle: true,
+      automaticallyImplyLeading: downloadPageImpliesBack,
       titleSpacing: 0,
       title: const DownloadPageSegmentControl(galleryType: DownloadPageGalleryType.local),
-      leading: IconButton(
-        icon: const Icon(Icons.help),
-        onPressed: () => toast((GetPlatform.isIOS || GetPlatform.isMacOS) ? 'localGalleryHelpInfo4iOSAndMacOS'.tr : 'localGalleryHelpInfo'.tr, isShort: false),
-      ),
+      leading: canGoBack ? const BackButton() : help,
       actions: [
+        if (canGoBack) help,
         PopupMenuButton(
           itemBuilder: (context) {
             return [
@@ -92,9 +97,9 @@ class LocalGalleryListPage extends StatelessWidget with Scroll2TopPageMixin {
             onNotification: logic.onUserScroll,
             child: EHWheelSpeedController(
               controller: state.scrollController,
-              child: ListView.builder(
+              child: Builder(builder: (context) => ListView.builder(
                 controller: state.scrollController,
-                padding: const EdgeInsets.only(bottom: 80),
+                padding: NativeHeaderInset.paddingOf(context, const EdgeInsets.only(bottom: 80)),
                 itemCount: logic.computeItemCount(),
                 itemBuilder: (context, index) {
                   if (logic.isAtRootPath) {
@@ -113,7 +118,7 @@ class LocalGalleryListPage extends StatelessWidget with Scroll2TopPageMixin {
 
                   return galleryItemBuilder(context, index - logic.computeCurrentDirectoryCount());
                 },
-              ),
+              )),
             ),
           ),
         ),

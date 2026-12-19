@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:jhentai/src/mixin/scroll_to_top_state_mixin.dart';
 import 'package:jhentai/src/model/gallery.dart';
 import 'package:jhentai/src/model/gallery_detail.dart';
@@ -14,6 +16,7 @@ class DetailsPageState with Scroll2TopStateMixin {
   /// may be null if we don't enter detail page from gallery list
   /// may be updated after we get the gallery details
   Gallery? gallery;
+  Uint8List? coverPreview;
 
   GalleryDetail? galleryDetails;
 

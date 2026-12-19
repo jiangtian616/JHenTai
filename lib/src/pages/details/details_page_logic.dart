@@ -88,7 +88,9 @@ class DetailsPageArgument {
 
   final ({GalleryDetail galleryDetails, String apikey})? detailsPageInfo;
 
-  const DetailsPageArgument({required this.galleryUrl, this.gallery, this.detailsPageInfo});
+  final Uint8List? coverPreview;
+
+  const DetailsPageArgument({required this.galleryUrl, this.gallery, this.detailsPageInfo, this.coverPreview});
 
   @override
   String toString() {
@@ -96,7 +98,12 @@ class DetailsPageArgument {
   }
 }
 
-class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2TopLogicMixin, UpdateGlobalGalleryStatusLogicMixin, GalleryImagesRetainer {
+typedef GalleryDownloadChoice = ({String group, bool downloadOriginalImage});
+typedef GalleryFavoriteChoice = ({bool isDelete, int favIndex, String note, bool remember});
+typedef OpenGalleryReader = Future<void> Function(ReadPageInfo info);
+
+class DetailsPageLogic extends GetxController
+    with LoginRequiredMixin, Scroll2TopLogicMixin, UpdateGlobalGalleryStatusLogicMixin, GalleryImagesRetainer {
   static const String galleryId = 'galleryId';
   static const String uploaderId = 'uploaderId';
   static const String detailsId = 'detailsId';
@@ -140,6 +147,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
 
     state.galleryUrl = argument.galleryUrl;
     state.gallery = argument.gallery;
+    state.coverPreview = argument.coverPreview;
     state.galleryDetails = argument.detailsPageInfo?.galleryDetails;
     state.apikey = argument.detailsPageInfo?.apikey;
   }
@@ -351,22 +359,22 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     return getDetails(refreshPageImmediately: false, useCacheIfAvailable: false);
   }
 
-  Future<void> handleTapDownload() async {
+  Future<void> handleTapDownload({Future<GalleryDownloadChoice?> Function()? choose, OpenGalleryReader? openReader}) async {
     GalleryDownloadInfo? galleryDownloadedData = galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid];
     GalleryDownloadProgress? downloadProgress = galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid]?.downloadProgress;
 
     /// new download
     if (galleryDownloadedData == null || downloadProgress == null) {
-      ({String group, bool downloadOriginalImage})? result = await Get.dialog(
-        EHDownloadDialog(
-          title: 'chooseGroup'.tr,
-          currentGroup: downloadSetting.defaultGalleryGroup.value,
-          candidates: galleryDownloadService.allGroups,
-          showDownloadOriginalImageCheckBox: userSetting.hasLoggedIn(),
-          downloadOriginalImage: downloadSetting.downloadOriginalImageByDefault.value,
-          preferredGroups: downloadSetting.preferredGalleryGroups,
-        ),
-      );
+      final result = choose != null
+          ? await choose()
+          : await Get.dialog<GalleryDownloadChoice>(EHDownloadDialog(
+              title: 'chooseGroup'.tr,
+              currentGroup: downloadSetting.defaultGalleryGroup.value,
+              candidates: galleryDownloadService.allGroups,
+              showDownloadOriginalImageCheckBox: userSetting.hasLoggedIn(),
+              downloadOriginalImage: downloadSetting.downloadOriginalImageByDefault.value,
+              preferredGroups: downloadSetting.preferredGalleryGroups,
+            ));
 
       if (result == null) {
         return;
@@ -392,7 +400,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
         tags: state.galleryDetails != null ? tagMap2TagString(state.galleryDetails!.tags) : tagMap2TagString(state.gallery!.tags),
         tagRefreshTime: DateTime.now().toString(),
       );
-      galleryDownloadService.downloadGallery(galleryDownloadRequest);
+      await galleryDownloadService.downloadGallery(galleryDownloadRequest);
 
       updateGlobalGalleryStatus();
 
@@ -401,21 +409,32 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     }
 
     if (downloadProgress.downloadStatus == DownloadStatus.paused) {
-      galleryDownloadService.resumeDownloadGallery(galleryDownloadedData);
+      await galleryDownloadService.resumeDownloadGallery(galleryDownloadedData);
       toast('${'resume'.tr}： ${state.galleryUrl.gid}', isCenter: false);
       return;
     } else if (downloadProgress.downloadStatus == DownloadStatus.downloading) {
-      galleryDownloadService.pauseDownloadGallery(galleryDownloadedData);
+      await galleryDownloadService.pauseDownloadGallery(galleryDownloadedData);
       toast('${'pause'.tr}： ${state.galleryUrl.gid}', isCenter: false);
     } else if (downloadProgress.downloadStatus == DownloadStatus.downloaded && state.galleryDetails?.newVersionGalleryUrl == null) {
-      goToReadPage();
+      if (openReader == null) {
+        await goToReadPage();
+      } else if (await prepareReadPage() case final info?) {
+        await openReader(info);
+      }
     } else if (downloadProgress.downloadStatus == DownloadStatus.downloaded && state.galleryDetails?.newVersionGalleryUrl != null) {
-      galleryDownloadService.updateGallery(galleryDownloadedData, state.galleryDetails!.newVersionGalleryUrl!);
+      await galleryDownloadService.updateGallery(galleryDownloadedData, state.galleryDetails!.newVersionGalleryUrl!);
       toast('${'update'.tr}： ${state.galleryUrl.gid}', isCenter: false);
     }
   }
 
-  Future<void> handleTapFavorite({required bool useDefault}) async {
+  Future<GalleryNote> loadFavoriteNote() => ehRequest.requestPopupPage<GalleryNote>(
+        state.galleryUrl.gid,
+        state.galleryUrl.token,
+        'addfav',
+        EHSpiderParser.favoritePopup2GalleryNote,
+      );
+
+  Future<void> handleTapFavorite({required bool useDefault, Future<GalleryFavoriteChoice?> Function()? choose}) async {
     if (!checkLogin()) {
       return;
     }
@@ -430,7 +449,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
 
     int? currentFavIndex = state.galleryDetails?.favoriteTagIndex ?? state.gallery?.favoriteTagIndex;
 
-    ({bool isDelete, int favIndex, String note, bool remember}) operation;
+    GalleryFavoriteChoice operation;
     if (useDefault && userSetting.defaultFavoriteIndex.value != null) {
       state.favoriteState = LoadingState.loading;
       updateSafely([favoriteId]);
@@ -440,12 +459,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
       if (currentFavIndex != null && currentFavIndex != userSetting.defaultFavoriteIndex.value) {
         log.info('Get gallery favorite info: ${state.galleryUrl.gid}');
         try {
-          galleryNote = await ehRequest.requestPopupPage<GalleryNote>(
-            state.galleryUrl.gid,
-            state.galleryUrl.token,
-            'addfav',
-            EHSpiderParser.favoritePopup2GalleryNote,
-          );
+          galleryNote = await loadFavoriteNote();
         } on DioException catch (e) {
           log.error('getGalleryFavoriteInfoFailed'.tr, e.errorMsg);
           snack('getGalleryFavoriteInfoFailed'.tr, e.errorMsg ?? '', isShort: true);
@@ -475,18 +489,13 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
       );
     } else {
       /// we need to get current favorite note after opening the dialog if we have favorite this gallery.
-      ({bool isDelete, int favIndex, String note, bool remember})? result = await Get.dialog(
-        EHFavoriteDialog(
-          selectedIndex: currentFavIndex,
-          needInitNote: currentFavIndex != null,
-          initNoteFuture: () => ehRequest.requestPopupPage<GalleryNote>(
-            state.galleryUrl.gid,
-            state.galleryUrl.token,
-            'addfav',
-            EHSpiderParser.favoritePopup2GalleryNote,
-          ),
-        ),
-      );
+      final result = choose != null
+          ? await choose()
+          : await Get.dialog<GalleryFavoriteChoice>(EHFavoriteDialog(
+              selectedIndex: currentFavIndex,
+              needInitNote: currentFavIndex != null,
+              initNoteFuture: loadFavoriteNote,
+            ));
 
       if (result == null) {
         return;
@@ -557,7 +566,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     );
   }
 
-  Future<void> handleTapRating() async {
+  Future<void> handleTapRating({Future<double?> Function()? choose}) async {
     if (state.apikey == null) {
       return;
     }
@@ -569,15 +578,21 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
       return;
     }
 
-    double? rating = await Get.dialog(EHRatingDialog(
-      rating: state.galleryDetails?.rating ?? state.gallery!.rating,
-      hasRated: state.galleryDetails?.hasRated ?? state.gallery!.hasRated,
-    ));
+    final rating = choose != null
+        ? await choose()
+        : await Get.dialog<double>(EHRatingDialog(
+            rating: state.galleryDetails?.rating ?? state.gallery!.rating,
+            hasRated: state.galleryDetails?.hasRated ?? state.gallery!.hasRated,
+          ));
 
     if (rating == null) {
       return;
     }
 
+    await _submitRating(rating);
+  }
+
+  Future<void> _submitRating(double rating, {bool retryExpiredKey = true}) async {
     log.info('Rate gallery: ${state.galleryUrl.gid}, rating: $rating');
 
     state.ratingState = LoadingState.loading;
@@ -605,10 +620,18 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
       state.ratingState = LoadingState.error;
       updateSafely([ratingId]);
       return;
-    } on FormatException catch (_) {
-      /// expired apikey
-      await DetailsPageLogic.current!.handleRefresh();
-      return handleTapRating();
+    } on FormatException catch (e) {
+      if (retryExpiredKey) {
+        await handleRefresh();
+        if (state.apikey != null && state.loadingState != LoadingState.error) {
+          return _submitRating(rating, retryExpiredKey: false);
+        }
+      }
+      log.error('ratingFailed'.tr, e);
+      snack('ratingFailed'.tr, e.toString(), isShort: true);
+      state.ratingState = LoadingState.error;
+      updateSafely([ratingId]);
+      return;
     } catch (e, s) {
       log.error('ratingFailed'.tr, e, s);
       snack('ratingFailed'.tr, e.toString());
@@ -635,11 +658,18 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     toast('ratingSuccess'.tr, isCenter: false);
   }
 
-  Future<void> handleTapArchive(BuildContext context) async {
+  Future<void> handleTapArchive(
+    BuildContext? context, {
+    Future<bool?> Function()? confirmReUnlock,
+    OpenGalleryReader? openReader,
+  }) async {
     ArchiveStatus? archiveStatus = archiveDownloadService.archiveDownloadInfos[state.galleryUrl.gid]?.archiveStatus;
 
     /// new download
     if (archiveStatus == null) {
+      if (context == null) {
+        return;
+      }
       if (!userSetting.hasLoggedIn()) {
         showLoginToast();
         return;
@@ -692,7 +722,11 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     ArchiveDownloadedData archive = archiveDownloadService.archives.firstWhere((a) => a.gid == state.galleryUrl.gid);
 
     if (archiveStatus == ArchiveStatus.needReUnlock) {
-      bool? ok = await showDialog(context: context, builder: (_) => const ReUnlockDialog());
+      final ok = confirmReUnlock != null
+          ? await confirmReUnlock()
+          : context == null
+              ? false
+              : await showDialog<bool>(context: context, builder: (_) => const ReUnlockDialog());
       if (ok ?? false) {
         await archiveDownloadService.cancelArchive(archive.gid);
         await archiveDownloadService.downloadArchive(archive, resume: true, reParse: true);
@@ -713,23 +747,25 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
 
       ReadDirection? readDirection = isWebtoonGalleryFromTagString(archive.tags) ? ReadDirection.top2bottomList : null;
 
-      toRoute(
-        Routes.read,
-        arguments: ReadPageInfo(
-          mode: ReadMode.archive,
-          gid: archive.gid,
-          token: archive.token,
-          galleryTitle: archive.title,
-          galleryUrl: archive.galleryUrl,
-          initialIndex: await getReadIndexRecord(),
-          pageCount: images.length,
-          isOriginal: archive.isOriginal,
-          readProgressRecordStorageKey: archive.gid.toString(),
-          images: images,
-          useSuperResolution: superResolutionService.get(archive.gid, SuperResolutionType.archive) != null,
-          readDirection: readDirection,
-        ),
+      final info = ReadPageInfo(
+        mode: ReadMode.archive,
+        gid: archive.gid,
+        token: archive.token,
+        galleryTitle: archive.title,
+        galleryUrl: archive.galleryUrl,
+        initialIndex: await getReadIndexRecord(),
+        pageCount: images.length,
+        isOriginal: archive.isOriginal,
+        readProgressRecordStorageKey: archive.gid.toString(),
+        images: images,
+        useSuperResolution: superResolutionService.get(archive.gid, SuperResolutionType.archive) != null,
+        readDirection: readDirection,
       );
+      if (openReader == null) {
+        toRoute(Routes.read, arguments: info);
+      } else {
+        await openReader(info);
+      }
     }
   }
 
@@ -770,20 +806,30 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     toast(result, isShort: false);
   }
 
-  void searchSimilar() {
+  String? get similarSearchKeyword {
     if (mainTitleText.isEmpty) {
-      return;
+      return null;
     }
+    return 'title:"${mainTitleText.replaceAll(RegExp(r'\[.*?\]|\(.*?\)|{.*?}'), '').trim()}"';
+  }
 
-    newSearch(keyword: 'title:"${(mainTitleText).replaceAll(RegExp(r'\[.*?\]|\(.*?\)|{.*?}'), '').trim()}"', forceNewRoute: true);
+  String? get uploaderSearchKeyword {
+    final name = state.galleryDetails?.uploader ?? state.gallery?.uploader;
+    return name == null ? null : 'uploader:"$name"';
+  }
+
+  void searchSimilar() {
+    final keyword = similarSearchKeyword;
+    if (keyword != null) {
+      newSearch(keyword: keyword, forceNewRoute: true);
+    }
   }
 
   void searchUploader() {
-    if (state.galleryDetails?.uploader == null && state.gallery?.uploader == null) {
-      return;
+    final keyword = uploaderSearchKeyword;
+    if (keyword != null) {
+      newSearch(keyword: keyword, forceNewRoute: true);
     }
-
-    newSearch(keyword: 'uploader:"${state.galleryDetails?.uploader ?? state.gallery!.uploader}"', forceNewRoute: true);
   }
 
   Future<void> handleTapTorrent() async {
@@ -837,17 +883,19 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     removeCache();
   }
 
-  Future<void> shareGallery() async {
-    log.info('Share gallery:${state.galleryUrl}');
+  Future<void> shareGallery() => shareGalleryUrl(state.galleryUrl);
+
+  static Future<void> shareGalleryUrl(GalleryUrl galleryUrl) async {
+    log.info('Share gallery:$galleryUrl');
 
     if (GetPlatform.isDesktop) {
-      await FlutterClipboard.copy(state.galleryUrl.url);
+      await FlutterClipboard.copy(galleryUrl.url);
       toast('hasCopiedToClipboard'.tr);
       return;
     }
 
     Share.share(
-      state.galleryUrl.url,
+      galleryUrl.url,
       sharePositionOrigin: Rect.fromLTWH(0, 0, fullScreenWidth, screenHeight * 2 / 3),
     );
   }
@@ -1059,51 +1107,55 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
   }
 
   Future<void> goToReadPage([int? forceIndex]) async {
-    ReadDirection? webtoonReadDirection = _detectWebtoonReadDirection();
-
-    /// online
-    if (galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid]?.downloadProgress == null) {
-      toRoute(
-        Routes.read,
-        arguments: ReadPageInfo(
-          mode: ReadMode.online,
-          gid: state.galleryUrl.gid,
-          token: state.galleryUrl.token,
-          galleryTitle: mainTitleText,
-          galleryUrl: state.galleryUrl.url,
-          initialIndex: forceIndex ?? await getReadIndexRecord(),
-          readProgressRecordStorageKey: state.galleryUrl.gid.toString(),
-          pageCount: state.galleryDetails?.pageCount ?? state.gallery?.pageCount ?? state.galleryMetadata!.pageCount,
-          useSuperResolution: false,
-          readDirection: webtoonReadDirection,
-        ),
-      )?.whenComplete(() => Future.delayed(const Duration(milliseconds: 800))).whenComplete(() => updateSafely([readButtonId]));
+    final info = await prepareReadPage(forceIndex);
+    if (info == null) {
       return;
     }
+    toRoute(Routes.read, arguments: info)
+        ?.whenComplete(() => Future.delayed(const Duration(milliseconds: 800)))
+        .whenComplete(() => updateSafely([readButtonId]));
+  }
 
-    /// use GalleryDownloadedData's title
-    GalleryDownloadInfo gallery = galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid]!;
-
-    if (readSetting.useThirdPartyViewer.isTrue && readSetting.thirdPartyViewerPath.value != null) {
-      openThirdPartyViewer(DownloadPathResolver.computeGalleryDownloadAbsolutePath(gallery.toGalleryDownloadedData()));
-      return;
-    }
-
-    toRoute(
-      Routes.read,
-      arguments: ReadPageInfo(
-        mode: ReadMode.downloaded,
-        gid: gallery.gid,
-        token: gallery.token,
-        galleryTitle: gallery.title,
-        galleryUrl: gallery.galleryUrl,
+  Future<ReadPageInfo?> prepareReadPage([int? forceIndex]) async {
+    final readDirection = _detectWebtoonReadDirection();
+    final gallery = galleryDownloadService.galleryDownloadInfos[state.galleryUrl.gid];
+    if (gallery == null) {
+      final pageCount = state.galleryDetails?.pageCount ?? state.gallery?.pageCount ?? state.galleryMetadata?.pageCount;
+      if (pageCount == null) {
+        return null;
+      }
+      return ReadPageInfo(
+        mode: ReadMode.online,
+        gid: state.galleryUrl.gid,
+        token: state.galleryUrl.token,
+        galleryTitle: mainTitleText,
+        galleryUrl: state.galleryUrl.url,
         initialIndex: forceIndex ?? await getReadIndexRecord(),
         readProgressRecordStorageKey: state.galleryUrl.gid.toString(),
-        pageCount: gallery.pageCount,
-        useSuperResolution: superResolutionService.get(state.galleryUrl.gid, SuperResolutionType.gallery) != null,
-        readDirection: webtoonReadDirection,
-      ),
-    )?.whenComplete(() => Future.delayed(const Duration(milliseconds: 800))).whenComplete(() => updateSafely([readButtonId]));
+        pageCount: pageCount,
+        useSuperResolution: false,
+        readDirection: readDirection,
+      );
+    }
+
+    final viewerPath = readSetting.thirdPartyViewerPath.value;
+    if (readSetting.useThirdPartyViewer.isTrue && viewerPath != null) {
+      openThirdPartyViewer(DownloadPathResolver.computeGalleryDownloadAbsolutePath(gallery.toGalleryDownloadedData()));
+      return null;
+    }
+
+    return ReadPageInfo(
+      mode: ReadMode.downloaded,
+      gid: gallery.gid,
+      token: gallery.token,
+      galleryTitle: gallery.title,
+      galleryUrl: gallery.galleryUrl,
+      initialIndex: forceIndex ?? await getReadIndexRecord(),
+      readProgressRecordStorageKey: state.galleryUrl.gid.toString(),
+      pageCount: gallery.pageCount,
+      useSuperResolution: superResolutionService.get(state.galleryUrl.gid, SuperResolutionType.gallery) != null,
+      readDirection: readDirection,
+    );
   }
 
   ReadDirection? _detectWebtoonReadDirection() {

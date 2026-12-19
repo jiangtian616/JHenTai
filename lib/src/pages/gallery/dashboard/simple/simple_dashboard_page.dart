@@ -3,13 +3,11 @@ import 'package:get/get.dart';
 import 'package:jhentai/src/pages/gallery/dashboard/simple/simple_dashboard_page_logic.dart';
 import 'package:jhentai/src/pages/gallery/dashboard/simple/simple_dashboard_page_state.dart';
 
-import '../../../../routes/routes.dart';
-import '../../../../utils/route_util.dart';
 import '../../../base/base_page.dart';
-import '../../../layout/mobile_v2/mobile_layout_page_v2_state.dart';
+import '../dashboard_glass_toolbar.dart';
 
 /// For mobile v2 layout
-class SimpleDashboardPage extends BasePage {
+class SimpleDashboardPage extends BasePage with DashboardGlassToolbar {
   const SimpleDashboardPage({Key? key})
       : super(
           key: key,
@@ -31,8 +29,8 @@ class SimpleDashboardPage extends BasePage {
   List<Widget> buildAppBarActions() {
     return [
       IconButton(icon: const Icon(Icons.settings), onPressed: logic.handleTapFilterButton),
-      IconButton(icon: const Icon(Icons.search), onPressed: () => toRoute(Routes.mobileV2Search)),
-      IconButton(icon: const Icon(Icons.more_vert), onPressed: MobileLayoutPageV2State.scaffoldKey.currentState?.openEndDrawer),
+      IconButton(icon: const Icon(Icons.search), onPressed: openDashboardSearch),
+      IconButton(icon: const Icon(Icons.more_vert), onPressed: openDashboardMore),
     ];
   }
 }

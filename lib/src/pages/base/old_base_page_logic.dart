@@ -74,6 +74,12 @@ abstract class OldBasePageLogic extends BasePageLogic {
       state.refreshState = LoadingState.error;
       updateSafely([refreshStateId]);
       return;
+    } catch (e, s) {
+      log.error('refreshGalleryFailed'.tr, e, s);
+      snack('refreshGalleryFailed'.tr, e.toString(), isShort: true);
+      state.refreshState = LoadingState.error;
+      updateSafely([refreshStateId]);
+      return;
     }
 
     List<Gallery> galleries = await super.postHandleNewGalleries(galleriesAndPageInfo[0], cleanDuplicate: false);
@@ -121,6 +127,12 @@ abstract class OldBasePageLogic extends BasePageLogic {
       state.loadingState = prevState;
       updateSafely([loadingStateId]);
       return;
+    } catch (e, s) {
+      log.error('getGalleriesFailed'.tr, e, s);
+      snack('getGalleriesFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = prevState;
+      updateSafely([loadingStateId]);
+      return;
     }
 
     List<Gallery> galleries = await super.postHandleNewGalleries(galleriesAndPageInfo[0]);
@@ -160,6 +172,12 @@ abstract class OldBasePageLogic extends BasePageLogic {
       state.loadingState = LoadingState.error;
       updateSafely([loadingStateId]);
       return;
+    } catch (e, s) {
+      log.error('getGalleriesFailed'.tr, e, s);
+      snack('getGalleriesFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.error;
+      updateSafely([loadingStateId]);
+      return;
     }
 
     List<Gallery> galleries = await super.postHandleNewGalleries(galleriesAndPageInfo[0]);
@@ -188,7 +206,7 @@ abstract class OldBasePageLogic extends BasePageLogic {
     state.galleries.clear();
     state.loadingState = LoadingState.loading;
     updateSafely();
-    state.scrollController.jumpTo(0);
+    jump2Top();
 
     pageIndex = max(pageIndex, 0);
     pageIndex = min(pageIndex, state.pageCount - 1);
@@ -201,6 +219,12 @@ abstract class OldBasePageLogic extends BasePageLogic {
     } on DioException catch (e) {
       log.error('refreshGalleryFailed'.tr, e.errorMsg);
       snack('refreshGalleryFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.error;
+      updateSafely([loadingStateId]);
+      return;
+    } catch (e, s) {
+      log.error('refreshGalleryFailed'.tr, e, s);
+      snack('refreshGalleryFailed'.tr, e.toString(), isShort: true);
       state.loadingState = LoadingState.error;
       updateSafely([loadingStateId]);
       return;

@@ -330,6 +330,10 @@ class ru_RU {
 
       /// Layout
       'layoutMode': 'Режим макета',
+      'pureBlackBackground': 'Чисто чёрный фон',
+      'pureBlackBackgroundDescription': 'Использовать чисто чёрный фон страниц в тёмном режиме.',
+      'dashboardLiquidGlass': 'Стиль Liquid Glass в iOS',
+      'dashboardLiquidGlassDescription': 'Использовать интерфейс UIKit и системные элементы Liquid Glass на iPhone Duo. При отключении используется интерфейс Flutter.',
       'mobileLayoutV2Name': 'Мобильный',
       'mobileLayoutV2Desc': 'Одна колонка',
       'mobileLayoutName': 'Мобильный (старый)',

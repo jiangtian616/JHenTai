@@ -54,6 +54,7 @@ class GalleryListDownloadPage extends StatelessWidget with Scroll2TopPageMixin, 
   Widget build(BuildContext context) {
     return NativeWindowScaffold(
       appBar: buildAppBar(context),
+      scrollsUnderHeader: true,
       body: buildBody(context),
       floatingActionButton: buildFloatingActionButton(),
       bottomNavigationBar: buildBottomAppBar(),
@@ -63,18 +64,12 @@ class GalleryListDownloadPage extends StatelessWidget with Scroll2TopPageMixin, 
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
       centerTitle: true,
-      leading: styleSetting.isInV2Layout
-          ? IconButton(
-              icon: isRouteAtTop(Routes.download) ? const Icon(Icons.arrow_back) : Icon(Icons.menu, size: 20),
-              onPressed: () {
-                if (isRouteAtTop(Routes.download)) {
-                  backRoute(currentRoute: Routes.download);
-                } else {
-                  TapMenuButtonNotification().dispatch(context);
-                }
-              },
-            )
-          : null,
+      automaticallyImplyLeading: downloadPageImpliesBack,
+      leading: !styleSetting.isInV2Layout || !downloadPageImpliesBack
+          ? null
+          : isRouteAtTop(Routes.download)
+              ? BackButton(onPressed: () => backRoute(currentRoute: Routes.download))
+              : IconButton(icon: const Icon(Icons.menu, size: 20), onPressed: () => TapMenuButtonNotification().dispatch(context)),
       titleSpacing: 0,
       title: const DownloadPageSegmentControl(galleryType: DownloadPageGalleryType.download),
       actions: [
@@ -109,13 +104,14 @@ class GalleryListDownloadPage extends StatelessWidget with Scroll2TopPageMixin, 
                   children: [const Icon(Icons.pause), const SizedBox(width: 12), Text('pauseAllTasks'.tr)],
                 ),
               ),
-              PopupMenuItem(
-                value: 4,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [const Icon(Icons.search), const SizedBox(width: 12), Text('search'.tr)],
+              if (!downloadPageUsesNativeSearch(context))
+                PopupMenuItem(
+                  value: 4,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [const Icon(Icons.search), const SizedBox(width: 12), Text('search'.tr)],
+                  ),
                 ),
-              ),
             ];
           },
           onSelected: (value) {

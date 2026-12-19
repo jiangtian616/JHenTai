@@ -6,6 +6,13 @@ import 'package:jhentai/src/mixin/scroll_to_top_state_mixin.dart';
 
 import '../setting/preference_setting.dart';
 
+bool scrollToTopPrefersVisible({required bool movingTowardTop}) => switch (preferenceSetting.hideScroll2TopButton.value) {
+      Scroll2TopButtonModeEnum.never => true,
+      Scroll2TopButtonModeEnum.always => false,
+      Scroll2TopButtonModeEnum.scrollDown => movingTowardTop,
+      Scroll2TopButtonModeEnum.scrollUp => !movingTowardTop,
+    };
+
 mixin Scroll2TopLogicMixin on GetxController {
   final String scroll2TopButtonId = 'scroll2TopButtonId';
 
@@ -13,10 +20,7 @@ mixin Scroll2TopLogicMixin on GetxController {
 
   Scroll2TopStateMixin get scroll2TopState;
 
-  bool get shouldDisplayFAB =>
-      preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.never ||
-      (preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.scrollDown && scroll2TopState.isScrollingDown) ||
-      (preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.scrollUp && !scroll2TopState.isScrollingDown);
+  bool get shouldDisplayFAB => scrollToTopPrefersVisible(movingTowardTop: scroll2TopState.isScrollingDown);
 
   @override
   void onInit() {
@@ -48,17 +52,20 @@ mixin Scroll2TopLogicMixin on GetxController {
   }
 
   bool onUserScroll(UserScrollNotification notification) {
-    bool oldValue = scroll2TopState.isScrollingDown;
-
-    if (notification.direction == ScrollDirection.forward) {
-      scroll2TopState.isScrollingDown = true;
-    } else if (notification.direction == ScrollDirection.reverse) {
-      scroll2TopState.isScrollingDown = false;
+    if (notification.direction != ScrollDirection.idle) {
+      updateScrollDirection(movingTowardTop: notification.direction == ScrollDirection.forward);
     }
+    return false;
+  }
+
+  void updateScrollDirection({required bool movingTowardTop}) {
+    final oldValue = scroll2TopState.isScrollingDown;
+    scroll2TopState.isScrollingDown = movingTowardTop;
 
     // if always or never show FAB, we don't need to update
-    if (preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.never || preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.always) {
-      return false;
+    if (preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.never ||
+        preferenceSetting.hideScroll2TopButton.value == Scroll2TopButtonModeEnum.always) {
+      return;
     }
 
     // update only when scroll direction changed, toggle FAB.
@@ -66,6 +73,5 @@ mixin Scroll2TopLogicMixin on GetxController {
       updateSafely([scroll2TopButtonId]);
     }
 
-    return false;
   }
 }

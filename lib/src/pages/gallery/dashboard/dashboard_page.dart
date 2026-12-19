@@ -6,18 +6,21 @@ import 'package:jhentai/src/extension/widget_extension.dart';
 import 'package:jhentai/src/pages/base/base_page.dart';
 import 'package:jhentai/src/pages/gallery/dashboard/dashboard_page_state.dart';
 import 'package:jhentai/src/routes/routes.dart';
-import 'package:jhentai/src/utils/route_util.dart';
 import 'package:jhentai/src/widget/eh_wheel_speed_controller.dart';
 import 'package:jhentai/src/widget/eh_dashboard_card.dart';
 import 'package:jhentai/src/widget/loading_state_indicator.dart';
 
 import '../../../config/ui_config.dart';
-import '../../layout/mobile_v2/mobile_layout_page_v2_state.dart';
 import '../../layout/mobile_v2/notification/tap_tab_bat_button_notification.dart';
+import '../../../widget/native_window_scaffold.dart';
 import 'dashboard_page_logic.dart';
+import 'dashboard_glass_toolbar.dart';
 
 /// For mobile v2 layout
-class DashboardPage extends BasePage {
+class DashboardPage extends BasePage with DashboardGlassToolbar {
+  @override
+  bool get supportsNativeList => false;
+
   const DashboardPage({Key? key})
       : super(
           key: key,
@@ -40,11 +43,11 @@ class DashboardPage extends BasePage {
     return [
       IconButton(
         icon: const Icon(Icons.search),
-        onPressed: () => toRoute(Routes.mobileV2Search),
+        onPressed: openDashboardSearch,
       ),
       IconButton(
         icon: const Icon(Icons.more_vert),
-        onPressed: MobileLayoutPageV2State.scaffoldKey.currentState?.openEndDrawer,
+        onPressed: openDashboardMore,
       ),
     ];
   }
@@ -63,6 +66,7 @@ class DashboardPage extends BasePage {
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             scrollBehavior: UIConfig.scrollBehaviourWithScrollBarWithMouse,
             slivers: [
+              const NativeHeaderInset(),
               buildPullDownIndicator(),
               _buildRanklistDesc(),
               _buildRanklist(),
@@ -156,11 +160,12 @@ class DashboardPage extends BasePage {
       sliver: SliverToBoxAdapter(
         child: _GalleryListDesc(
           actions: [
-            IconButton(
-              icon: Icon(Icons.settings, size: 22, color: UIConfig.dashboardPageGalleryDescButtonColor(context)),
-              onPressed: logic.handleTapFilterButton,
-              style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: const VisualDensity(vertical: -4)),
-            ),
+            if (!usesDashboardGlass(context))
+              IconButton(
+                icon: Icon(Icons.settings, size: 22, color: UIConfig.dashboardPageGalleryDescButtonColor(context)),
+                onPressed: logic.handleTapFilterButton,
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: const VisualDensity(vertical: -4)),
+              ),
             IconButton(
               icon: Icon(Icons.refresh, size: 25, color: UIConfig.dashboardPageGalleryDescButtonColor(context)),
               onPressed: logic.handleClearAndRefresh,

@@ -38,6 +38,8 @@ abstract class BasePageState with Scroll2TopStateMixin {
   Key galleryCollectionKey = Key(newUUID());
 
   late PageStorageKey pageStorageKey;
+  double nativeGalleryOffset = 0;
+  void Function(bool animated)? moveNativeGalleryToTop;
 
   BasePageState() {
     pageStorageKey = PageStorageKey(runtimeType);

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-/// Regular pages share NativeWindowScaffold. Only structural layout shells
-/// own a plain Scaffold; full-screen readers use their separate window policy.
+/// Regular pages share NativeWindowScaffold. Structural shells and the native
+/// details viewport own their layout independently.
 void main() {
   final root = File.fromUri(Platform.script).parent.parent;
   final pages = Directory('${root.path}/lib/src/pages');
@@ -9,6 +9,7 @@ void main() {
     'layout/mobile_v2/mobile_layout_page_v2.dart': 'Phone shell; its child pages own headers and safe areas.',
     'layout/tablet_v2/tablet_layout_page_v2.dart': 'Retained pane host; each pane owns its page scaffold.',
     'layout/desktop/desktop_layout_page.dart': 'Desktop tab/window shell.',
+    'details/native_soft_detail.dart': 'UIKit owns the scroll view and native soft edge.',
   };
   final plainScaffold = RegExp(r'(?<![\w])Scaffold\s*\(');
   final missed = <String>[];
@@ -28,5 +29,5 @@ void main() {
     exitCode = 1;
     return;
   }
-  stdout.writeln('Window scaffold coverage passed: $checked page files, ${shells.length} documented layout shells.');
+  stdout.writeln('Window scaffold coverage passed: $checked page files, ${shells.length} documented exceptions.');
 }

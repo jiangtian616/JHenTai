@@ -1,4 +1,5 @@
 import 'package:jhentai/src/utils/native_window_geometry.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:collection';
 
@@ -6,6 +7,7 @@ import '../../../utils/adaptive_pane_navigation.dart';
 import '../../../utils/adaptive_pane_hero_controller.dart';
 import '../../../utils/adaptive_page_route.dart';
 import '../../../widget/adaptive_split_view.dart';
+import '../../../widget/native_glass_rail.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/pages/layout/mobile_v2/mobile_layout_page_v2.dart';
 import 'package:jhentai/src/widget/will_pop_interceptor.dart';
@@ -14,6 +16,7 @@ import '../../../config/ui_config.dart';
 import '../../../routes/routes.dart';
 import '../../../service/windows_service.dart';
 import '../../../setting/preference_setting.dart';
+import '../../../setting/style_setting.dart';
 import '../../blank_page.dart';
 import '../../home_page.dart';
 
@@ -28,6 +31,8 @@ class TabletLayoutPageV2 extends StatefulWidget {
 class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
   late final NavigatorObserver _leftObserver;
   late final NavigatorObserver _rightObserver;
+  final _leftSwipeObserver = NativeRailSwipeObserver();
+  final _rightSwipeObserver = NativeRailSwipeObserver();
   late final HeroController _leftHeroController;
   late final AdaptivePaneHeroController _rightHeroController;
 
@@ -43,6 +48,8 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
 
   @override
   void dispose() {
+    _leftSwipeObserver.dispose();
+    _rightSwipeObserver.dispose();
     _leftHeroController.dispose();
     _rightHeroController.dispose();
     adaptivePaneNavigation.detach();
@@ -94,7 +101,7 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
       key: Get.nestedKey(leftV2),
 
       /// make sure controller is destroyed automatically and route args is passed properly
-      observers: [GetObserver(null, leftRouting), _leftObserver, _leftHeroController],
+      observers: [GetObserver(null, leftRouting), _leftObserver, _leftHeroController, _leftSwipeObserver],
       onGenerateInitialRoutes: (_, __) => [
         GetPageRoute(
           settings: const RouteSettings(name: Routes.mobileLayoutV2),
@@ -123,7 +130,7 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
   Widget _rightColumn() {
     return Navigator(
       key: Get.nestedKey(rightV2),
-      observers: [GetObserver(null, rightRouting), _rightObserver, _rightHeroController],
+      observers: [GetObserver(null, rightRouting), _rightObserver, _rightHeroController, _rightSwipeObserver],
       onGenerateInitialRoutes: (_, __) => [
         GetPageRoute(
           settings: const RouteSettings(name: Routes.blank),
@@ -136,13 +143,18 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
       onGenerateRoute: (settings) {
         Get.routing.args = settings.arguments;
         Get.parameters = Get.routeTree.matchRoute(settings.name!).parameters;
+        final page = Routes.pages.firstWhere((page) => settings.name!.split('?')[0] == page.name);
+        final geometry = NativeWindowGeometryScope.geometryOf(context);
         return adaptivePageRoute(
           settings: settings,
-          page: Routes.pages.firstWhere((page) => settings.name!.split('?')[0] == page.name),
+          page: page,
           compact: widget.compact,
           popGesture: widget.compact && preferenceSetting.enableSwipeBackGesture.isTrue,
           wideTransition: Transition.fadeIn,
           wideDuration: UIConfig.defaultPageRouteTransitionDuration,
+          wideInteractiveBack: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && preferenceSetting.enableSwipeBackGesture.isTrue,
+          wideNativeDetail: page.name == Routes.details && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS &&
+              geometry?.isDuoDevice == true && geometry?.supportsLiquidGlass == true && styleSetting.dashboardLiquidGlass.value,
         );
       },
     );

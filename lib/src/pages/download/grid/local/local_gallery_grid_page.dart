@@ -23,15 +23,19 @@ class LocalGalleryGridPage extends StatelessWidget with Scroll2TopPageMixin, Gri
 
   @override
   AppBar buildAppBar(BuildContext context) {
+    final canGoBack = downloadPageImpliesBack && ModalRoute.of(context)?.impliesAppBarDismissal == true;
+    final help = IconButton(
+      icon: const Icon(Icons.help),
+      onPressed: () => toast((GetPlatform.isIOS || GetPlatform.isMacOS) ? 'localGalleryHelpInfo4iOSAndMacOS'.tr : 'localGalleryHelpInfo'.tr, isShort: false),
+    );
     return AppBar(
       centerTitle: true,
-      leading: IconButton(
-        icon: const Icon(Icons.help),
-        onPressed: () => toast((GetPlatform.isIOS || GetPlatform.isMacOS) ? 'localGalleryHelpInfo4iOSAndMacOS'.tr : 'localGalleryHelpInfo'.tr, isShort: false),
-      ),
+      automaticallyImplyLeading: downloadPageImpliesBack,
+      leading: canGoBack ? const BackButton() : help,
       titleSpacing: 0,
       title: DownloadPageSegmentControl(galleryType: galleryType),
       actions: [
+        if (canGoBack) help,
         PopupMenuButton(
           itemBuilder: (context) {
             return [

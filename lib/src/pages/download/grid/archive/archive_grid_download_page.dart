@@ -1,3 +1,4 @@
+import 'package:jhentai/src/widget/native_window_scaffold.dart';
 import 'dart:math';
 
 import 'package:blur/blur.dart';
@@ -45,12 +46,12 @@ class ArchiveGridDownloadPage extends StatelessWidget with Scroll2TopPageMixin, 
         global: false,
         init: logic,
         id: logic.editButtonId,
-        builder: (_) => IconButton(
+        builder: (_) => NativeToolbarControl(id: 'downloadOrder', child: IconButton(
           icon: const Icon(Icons.sort),
           selectedIcon: const Icon(Icons.save),
           onPressed: logic.toggleEditMode,
           isSelected: state.inEditMode,
-        ),
+        )),
       ),
       PopupMenuButton(
         itemBuilder: (context) {
@@ -83,13 +84,14 @@ class ArchiveGridDownloadPage extends StatelessWidget with Scroll2TopPageMixin, 
                 children: [const Icon(Icons.pause), const SizedBox(width: 12), Text('pauseAllTasks'.tr)],
               ),
             ),
-            PopupMenuItem(
-              value: 4,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [const Icon(Icons.search), const SizedBox(width: 12), Text('search'.tr)],
+            if (!downloadPageUsesNativeSearch(context))
+              PopupMenuItem(
+                value: 4,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [const Icon(Icons.search), const SizedBox(width: 12), Text('search'.tr)],
+                ),
               ),
-            ),
           ];
         },
         onSelected: (value) {

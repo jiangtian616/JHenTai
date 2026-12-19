@@ -4,8 +4,8 @@ class ThemeConfig {
   /// Since Flutter 3.35, Material buttons default to the basic arrow cursor on desktop; restore the hand cursor.
   static const WidgetStatePropertyAll<MouseCursor> clickableMouseCursor = WidgetStatePropertyAll(WidgetStateMouseCursor.clickable);
 
-  static ThemeData theme(Color color, Brightness brightness) {
-    ThemeData themeData = ThemeData(
+  static ThemeData theme(Color color, Brightness brightness, {bool pureBlackBackground = false}) {
+    final themeData = ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorSchemeSeed: color,
@@ -31,8 +31,12 @@ class ThemeConfig {
       tabBarTheme: const TabBarThemeData(mouseCursor: clickableMouseCursor),
     );
 
+    final usePureBlack = pureBlackBackground && brightness == Brightness.dark;
+    final scheme = usePureBlack ? themeData.colorScheme.copyWith(surface: Colors.black) : themeData.colorScheme;
     return themeData.copyWith(
-      appBarTheme: themeData.appBarTheme.copyWith(backgroundColor: themeData.colorScheme.surface),
+      colorScheme: scheme,
+      scaffoldBackgroundColor: usePureBlack ? Colors.black : themeData.scaffoldBackgroundColor,
+      appBarTheme: themeData.appBarTheme.copyWith(backgroundColor: scheme.surface),
       dialogTheme: DialogThemeData(backgroundColor: themeData.colorScheme.surface),
     );
   }

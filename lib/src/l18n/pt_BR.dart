@@ -327,6 +327,10 @@ class pt_BR {
 
       /// Layout
       'layoutMode': 'Modo de layout',
+      'pureBlackBackground': 'Fundo preto puro',
+      'pureBlackBackgroundDescription': 'Usa um fundo preto puro nas páginas no modo escuro.',
+      'dashboardLiquidGlass': 'Estilo Liquid Glass do iOS',
+      'dashboardLiquidGlassDescription': 'Usa a interface UIKit e os controles Liquid Glass do sistema no iPhone Duo. Desative para usar a interface Flutter.',
       'mobileLayoutV2Name': 'Celular',
       'mobileLayoutV2Desc': 'Uma coluna',
       'mobileLayoutName': 'Celular(antigo)',

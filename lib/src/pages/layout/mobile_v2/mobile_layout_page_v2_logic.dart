@@ -3,12 +3,15 @@ import 'package:get/get.dart';
 import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/extension/list_extension.dart';
 import 'package:jhentai/src/pages/layout/mobile_v2/mobile_layout_page_v2_state.dart';
+import 'package:jhentai/src/routes/routes.dart';
 import 'package:jhentai/src/utils/route_util.dart';
+import 'package:jhentai/src/utils/search_util.dart';
 
 import '../../../mixin/double_tap_to_refresh_logic_mixin.dart';
 import '../../../setting/preference_setting.dart';
 
 class MobileLayoutPageV2Logic extends GetxController with DoubleTapToRefreshLogicMixin {
+  static final sectionChanges = ValueNotifier<int>(0);
   final String bodyId = 'bodyId';
   final String tabBarId = 'tabBarId';
   final String bottomNavigationBarId = 'bottomNavigationBarId';
@@ -45,24 +48,26 @@ class MobileLayoutPageV2Logic extends GetxController with DoubleTapToRefreshLogi
   void handleTapTabBarButton(int index) {
     if (state.icons[index].enterNewRoute) {
       MobileLayoutPageV2State.scaffoldKey.currentState?.closeDrawer();
-      toRoute(state.icons[index].routeName);
+      final route = state.icons[index].routeName;
+      if (route == Routes.mobileV2Search) {
+        openMobileSearch();
+      } else {
+        toRoute(route);
+      }
       return;
     }
 
-    // make sure we are at the home tab
-    if (state.selectedNavigationIndex != 0) {
-      state.selectedNavigationIndex = 0;
-      updateSafely([bodyId, bottomNavigationBarId]);
-    }
-
+    final previousNavigationIndex = state.selectedNavigationIndex;
+    state.selectedNavigationIndex = 0;
     state.icons[index].shouldRender = true;
 
     int prevIndex = state.selectedDrawerTabIndex;
     state.selectedDrawerTabIndex = index;
 
-    if (prevIndex != index) {
+    if (prevIndex != index || previousNavigationIndex != 0) {
       MobileLayoutPageV2State.scaffoldKey.currentState?.closeDrawer();
-      update([bodyId]);
+      updateSafely([bodyId, bottomNavigationBarId]);
+      sectionChanges.value++;
     }
   }
 
@@ -79,6 +84,7 @@ class MobileLayoutPageV2Logic extends GetxController with DoubleTapToRefreshLogi
     if (index != state.selectedNavigationIndex) {
       state.selectedNavigationIndex = index;
       updateSafely([bodyId, bottomNavigationBarId]);
+      sectionChanges.value++;
       return;
     }
 

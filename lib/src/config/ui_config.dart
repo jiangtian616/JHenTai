@@ -9,6 +9,7 @@ import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 import '../utils/screen_size_util.dart';
 import '../widget/viewport_scrollbar.dart';
+import '../widget/window_edge_scrollbar.dart';
 import '../utils/native_window_geometry.dart';
 
 class UIConfig {
@@ -680,13 +681,14 @@ class EHScrollBehaviourWithScrollBar extends MaterialScrollBehavior {
         return child;
       case Axis.vertical:
         final readerEdge = ReaderWindowScope.isEdgeToEdge(context);
-        final geometry = alignWithNativeRail ? NativeWindowGeometryScope.geometryOf(context) : null;
-        // Ordinary phones retain their hardware safe area. The detail viewport
-        // stays full width on Duo, so only its indicator ignores the side inset.
-        final nativeRail = alignWithNativeRail &&
-            getPlatform(context) == TargetPlatform.iOS &&
+        final geometry = NativeWindowGeometryScope.geometryOf(context);
+        final nativeRail = getPlatform(context) == TargetPlatform.iOS &&
             geometry?.isDuoDevice == true &&
-            geometry?.rightRail != null;
+            geometry?.rightRail != null &&
+            NativeWindowPane.isTrailing(context);
+        if (nativeRail && !alignWithNativeRail && !readerEdge && ModalRoute.of(context) is PageRoute) {
+          return WindowEdgeScrollbar(child: child);
+        }
         return ScrollbarTheme(
           data: ScrollbarThemeData(
             radius: styleSetting.isInMobileLayout ? CupertinoScrollbar.defaultRadius : const Radius.circular(8),

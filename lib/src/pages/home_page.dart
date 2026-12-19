@@ -4,16 +4,19 @@ import 'package:args/args.dart';
 import 'package:clipboard/clipboard.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/model/gallery_image_page_url.dart';
 import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/pages/details/details_page_logic.dart';
 import 'package:jhentai/src/pages/gallery_image/gallery_image_page_logic.dart';
 import 'package:jhentai/src/pages/layout/desktop/desktop_layout_page.dart';
 import 'package:jhentai/src/pages/layout/mobile_v2/mobile_layout_page_v2.dart';
+import 'package:jhentai/src/pages/layout/mobile_v2/mobile_layout_page_v2_logic.dart';
 import 'package:jhentai/src/pages/layout/tablet_v2/tablet_layout_page_v2.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/service/log.dart';
+import 'package:jhentai/src/service/native_browse_service.dart';
 import 'package:jhentai/src/utils/toast_util.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:window_manager/window_manager.dart';
@@ -23,6 +26,8 @@ import '../mixin/login_required_logic_mixin.dart';
 import '../model/jh_layout.dart';
 import '../routes/routes.dart';
 import '../setting/advanced_setting.dart';
+import '../setting/preference_setting.dart';
+import '../utils/adaptive_pane_navigation.dart';
 import '../utils/route_util.dart';
 import '../utils/snack_util.dart';
 
@@ -53,6 +58,11 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowListener, WindowWidgetMixin {
   StreamSubscription? _intentDataStreamSubscription;
   String? _lastDetectedText;
+  bool? _usesNativeBrowse = GetPlatform.isIOS && styleSetting.dashboardLiquidGlass.value ? null : false;
+  bool _changingBrowse = false;
+  Worker? _browsePreference;
+  Worker? _browseNavigationPreferences;
+  Worker? _browsePalettePreferences;
 
   late final AppLifecycleListener _listener;
 
@@ -65,10 +75,86 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
     _initLaunchArguments();
 
     _listener = AppLifecycleListener(onResume: _handleUrlInClipBoard);
+    if (GetPlatform.isIOS) {
+      _browsePreference = ever(styleSetting.dashboardLiquidGlass, (_) => unawaited(_updateBrowse()));
+      _browseNavigationPreferences = everAll([
+        preferenceSetting.hideBottomBar,
+        preferenceSetting.enableSwipeBackGesture,
+        preferenceSetting.enableQuickSearchDrawerGesture,
+        preferenceSetting.drawerGestureEdgeWidth,
+        preferenceSetting.hideScroll2TopButton,
+        preferenceSetting.simpleDashboardMode,
+      ], (_) => unawaited(NativeBrowseService.updateNavigationSettings()));
+      _browsePalettePreferences = everAll([
+        styleSetting.themeMode,
+        styleSetting.lightThemeColor,
+        styleSetting.darkThemeColor,
+        styleSetting.pureBlackBackground,
+      ], (_) => _schedulePaletteSync());
+      adaptivePaneNavigation.addListener(_resumeBrowseChange);
+      MobileLayoutPageV2Logic.sectionChanges.addListener(_resumeBrowseChange);
+      if (_usesNativeBrowse == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_updateBrowse()));
+      }
+    }
+  }
+
+  void _schedulePaletteSync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(NativeBrowseService.updatePalette(context));
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (GetPlatform.isIOS && NativeBrowseService.isActive) {
+      _schedulePaletteSync();
+    }
+  }
+
+  void _resumeBrowseChange() {
+    if (_usesNativeBrowse == false && styleSetting.dashboardLiquidGlass.value) unawaited(_updateBrowse());
+  }
+
+  bool get _legacySettingsOpen {
+    if (_usesNativeBrowse != false) return false;
+    final route = adaptivePaneNavigation.topPageRoute(AdaptivePane.left)?.settings.name;
+    if (route?.startsWith(Routes.setting) == true) return true;
+    return Get.isRegistered<MobileLayoutPageV2Logic>() && Get.find<MobileLayoutPageV2Logic>().state.selectedNavigationIndex == 2;
+  }
+
+  Future<void> _updateBrowse() async {
+    if (!mounted || _changingBrowse) return;
+    _changingBrowse = true;
+    try {
+      bool requested;
+      do {
+        requested = styleSetting.dashboardLiquidGlass.value;
+        if (requested && _legacySettingsOpen) return;
+        if (!requested && _usesNativeBrowse != false) {
+          // Render the Flutter home before releasing the UIKit cover.
+          setState(() => _usesNativeBrowse = false);
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        if (!mounted) return;
+        final started = requested ? await NativeBrowseService.start(context) : await NativeBrowseService.stop();
+        if (!mounted) return;
+        if (started) styleSetting.actualLayout = LayoutMode.mobileV2;
+        if (_usesNativeBrowse != started) setState(() => _usesNativeBrowse = started);
+      } while (requested != styleSetting.dashboardLiquidGlass.value);
+    } finally {
+      _changingBrowse = false;
+    }
   }
 
   @override
   void dispose() {
+    _browsePreference?.dispose();
+    _browseNavigationPreferences?.dispose();
+    _browsePalettePreferences?.dispose();
+    adaptivePaneNavigation.removeListener(_resumeBrowseChange);
+    MobileLayoutPageV2Logic.sectionChanges.removeListener(_resumeBrowseChange);
     super.dispose();
     _intentDataStreamSubscription?.cancel();
     _listener.dispose();
@@ -76,6 +162,18 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
 
   @override
   Widget build(BuildContext context) {
+    if (_usesNativeBrowse != false) {
+      return ColoredBox(
+        color: UIConfig.backGroundColor(context),
+        child: const Stack(
+          fit: StackFit.expand,
+          children: [
+            SizedBox.expand(),
+            NativeBrowseSettingsHost(),
+          ],
+        ),
+      );
+    }
     return buildWindow(
       child: LayoutBuilder(
         builder: (_, constraints) => Obx(

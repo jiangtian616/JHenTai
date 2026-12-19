@@ -33,6 +33,7 @@ import '../../widget/eh_read_page_stack.dart';
 import '../../widget/eh_thumbnail.dart';
 import '../../widget/eh_wheel_speed_controller_for_read_page.dart';
 import '../../widget/loading_state_indicator.dart';
+import '../../widget/native_glass_rail.dart';
 import 'layout/horizontal_double_column/horizontal_double_column_layout.dart';
 import 'layout/vertical_list/vertical_list_layout.dart';
 
@@ -61,7 +62,10 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
 
   @override
   Widget build(BuildContext context) => Obx(
-        () => ReaderWindowSession(immersiveMode: readSetting.enableImmersiveMode.value, child: Builder(builder: _buildReader)),
+        () => ReaderWindowSession(
+          immersiveMode: readSetting.enableImmersiveMode.value,
+          child: _buildReader(context),
+        ),
       );
 
   Widget _buildReader(BuildContext context) {
@@ -124,7 +128,7 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
                       ],
                     ),
                     buildRightBottomInfo(context),
-                    buildTopMenu(context),
+                    Positioned.fill(child: buildTopMenu(context)),
                     buildBottomMenu(context),
                   ],
                 ),
@@ -164,8 +168,11 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
       builder: (_) {
         return LayoutBuilder(
           builder: (context, constraints) {
-            logic.clearImageContainerSized();
-            state.displayRegionSize = Size(constraints.maxWidth, constraints.maxHeight);
+            final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+            if (state.displayRegionSize != viewport) {
+              logic.clearImageContainerSized();
+              state.displayRegionSize = viewport;
+            }
 
             if (logic.effectiveReadDirection == ReadDirection.top2bottomList) {
               return VerticalListLayout();
@@ -297,7 +304,27 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
   Widget buildTopMenu(BuildContext context) {
     return GetBuilder<ReadPageLogic>(
       id: logic.topMenuId,
-      builder: (_) {
+      builder: (_) => Obx(() {
+        final bottomMenu = readSetting.enableBottomMenu.value;
+        return NativeGlassRail(
+          keepPlacementWhenEmpty: true,
+          buttons: state.isMenuOpen
+              ? [
+                  GlassRailButton('back', 'chevron.left', MaterialLocalizations.of(context).backButtonTooltip, () => backRoute()),
+                  if (logic.isInDoubleColumnReadDirection)
+                    GlassRailButton('readerFirstPage', state.displayFirstPageAlone ? '1.square.fill' : '1.square',
+                        'displayFirstPageAlone'.tr, logic.toggleDisplayFirstPageAlone),
+                  GlassRailButton('readerAuto', state.autoMode ? 'clock.fill' : 'clock', 'autoModeInterval'.tr, logic.toggleAutoMode),
+                  if (!bottomMenu) GlassRailButton('readerSettings', 'gearshape', 'readSetting'.tr, () => logic.openReadSetting(context)),
+                ]
+              : const [],
+          builder: (context, useRail) => Stack(children: [_buildTopMenuOverlay(context, useRail: useRail)]),
+        );
+      }),
+    );
+  }
+
+  Widget _buildTopMenuOverlay(BuildContext context, {required bool useRail}) {
         // Slide the whole app bar (leading/title/actions together) in from the
         // top instead of animating its height. Growing the height only animates
         // the middle/trailing slots; the leading is laid out at full toolbar
@@ -310,8 +337,9 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             title: Text(state.readPageInfo.galleryTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: UIConfig.readPageButtonColor)),
-            leading: const BackButton(color: UIConfig.readPageButtonColor),
-            actions: [
+            automaticallyImplyLeading: false,
+            leading: useRail ? null : const BackButton(color: UIConfig.readPageButtonColor),
+            actions: useRail ? null : [
               if (GetPlatform.isDesktop &&
                   state.readPageInfo.gid != null &&
                   (state.readPageInfo.mode == ReadMode.downloaded || state.readPageInfo.mode == ReadMode.archive) &&
@@ -385,8 +413,6 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
             ],
           ),
         );
-      },
-    );
   }
 
   /// bottom menu
@@ -403,18 +429,20 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
                   UIConfig.readPageBottomSliderHeight -
                   (readSetting.enableBottomMenu.isTrue ? UIConfig.readPageBottomActionHeight : 0) -
                   max(MediaQuery.of(context).viewPadding.bottom, UIConfig.readPageBottomSpacingHeight),
-          child: ColoredBox(
+          child: IgnorePointer(
+            ignoring: !state.isMenuOpen,
+            child: ColoredBox(
             color: UIConfig.readPageMenuColor,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (readSetting.showThumbnails.isTrue) Offstage(offstage: !state.isMenuOpen, child: _buildThumbnails(context)),
+                if (readSetting.showThumbnails.isTrue) _buildThumbnails(context),
                 _buildSlider(),
                 if (readSetting.enableBottomMenu.isTrue) _buildBottomAction(),
                 SizedBox(height: max(MediaQuery.of(context).viewPadding.bottom, UIConfig.readPageBottomSpacingHeight)),
               ],
             ),
-          ),
+          )),
         ),
       ),
     );

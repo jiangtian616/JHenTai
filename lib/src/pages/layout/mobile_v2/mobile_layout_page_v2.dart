@@ -12,7 +12,6 @@ import 'package:jhentai/src/pages/layout/mobile_v2/notification/tap_menu_button_
 import 'package:jhentai/src/pages/search/quick_search/quick_search_page.dart';
 import 'package:jhentai/src/pages/setting/setting_page.dart';
 import 'package:jhentai/src/routes/routes.dart';
-import 'package:jhentai/src/service/quick_search_service.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/utils/route_util.dart';
 import 'package:jhentai/src/widget/will_pop_interceptor.dart';
@@ -21,6 +20,7 @@ import 'package:jhentai/src/utils/native_window_geometry.dart';
 import '../../../network/eh_request.dart';
 import '../../../setting/preference_setting.dart';
 import '../../../widget/eh_alert_dialog.dart';
+import '../../../widget/native_glass_rail.dart';
 import 'notification/tap_tab_bat_button_notification.dart';
 
 class MobileLayoutPageV2 extends StatelessWidget {
@@ -31,19 +31,37 @@ class MobileLayoutPageV2 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(
-      () => WillPopInterceptor(
-        child: Scaffold(
-          key: MobileLayoutPageV2State.scaffoldKey,
-          drawerEdgeDragWidth: preferenceSetting.drawerGestureEdgeWidth.value.toDouble(),
-          drawer: buildLeftDrawer(context),
-          drawerEnableOpenDragGesture: preferenceSetting.enableLeftMenuDrawerGesture.isTrue,
-          endDrawer: buildRightDrawer(),
-          endDrawerEnableOpenDragGesture: preferenceSetting.enableQuickSearchDrawerGesture.isTrue,
-          body: buildBody(),
-          bottomNavigationBar: preferenceSetting.hideBottomBar.isTrue ? null : buildBottomNavigationBar(context),
-        ),
-      ),
+    return GetBuilder<MobileLayoutPageV2Logic>(
+      id: logic.bottomNavigationBarId,
+      builder: (_) => Obx(() {
+        final showMenu = preferenceSetting.hideBottomBar.isFalse;
+        return NativeGlassRail(
+          section: switch (state.selectedNavigationIndex) {
+            1 => Routes.download,
+            2 => Routes.setting,
+            _ => state.icons[state.selectedDrawerTabIndex].routeName,
+          },
+          tabs: showMenu
+              ? NativeRailTabs(
+                  labels: ['home'.tr, 'download'.tr, 'setting'.tr],
+                  selected: state.selectedNavigationIndex,
+                  onSelected: logic.handleTapNavigationBarButton,
+                )
+              : null,
+          builder: (context, useRail) => WillPopInterceptor(
+            child: Scaffold(
+              key: MobileLayoutPageV2State.scaffoldKey,
+              drawerEdgeDragWidth: preferenceSetting.drawerGestureEdgeWidth.value.toDouble(),
+              drawer: NativeRailDrawerLock(child: buildLeftDrawer(context)),
+              drawerEnableOpenDragGesture: preferenceSetting.enableLeftMenuDrawerGesture.isTrue,
+              endDrawer: const QuickSearchDrawer(),
+              endDrawerEnableOpenDragGesture: preferenceSetting.enableQuickSearchDrawerGesture.isTrue,
+              body: buildBody(),
+              bottomNavigationBar: showMenu && !useRail ? buildBottomNavigationBar(context) : null,
+            ),
+          ),
+        );
+      }),
     );
   }
 
@@ -97,10 +115,6 @@ class MobileLayoutPageV2 extends StatelessWidget {
     );
   }
 
-  Widget buildRightDrawer() {
-    return Drawer(width: 278, child: QuickSearchPage(scrollController: quickSearchService.drawerScrollController));
-  }
-
   Widget buildBottomNavigationBar(BuildContext context) {
     return GetBuilder<MobileLayoutPageV2Logic>(
       id: logic.bottomNavigationBarId,
@@ -127,8 +141,8 @@ class MobileLayoutPageV2 extends StatelessWidget {
           builder: (_) => Stack(
             children: [
               Offstage(offstage: state.selectedNavigationIndex != 0, child: buildHomeBody()),
-              Offstage(offstage: state.selectedNavigationIndex != 1, child: const DownloadPage()),
-              Offstage(offstage: state.selectedNavigationIndex != 2, child: const SettingPage()),
+              Offstage(offstage: state.selectedNavigationIndex != 1, child: NativeRailSectionVisibility(selected: state.selectedNavigationIndex == 1, child: const DownloadPage())),
+              Offstage(offstage: state.selectedNavigationIndex != 2, child: NativeRailSectionVisibility(selected: state.selectedNavigationIndex == 2, child: const SettingPage())),
             ],
           ),
         ),
@@ -152,7 +166,10 @@ class MobileLayoutPageV2 extends StatelessWidget {
           .mapIndexed(
             (index, icon) => Offstage(
               offstage: state.selectedDrawerTabOrder != index,
-              child: icon.page.call(),
+              child: NativeRailSectionVisibility(
+                selected: state.selectedNavigationIndex == 0 && state.selectedDrawerTabOrder == index,
+                child: icon.page.call(),
+              ),
             ),
           )
           .toList(),

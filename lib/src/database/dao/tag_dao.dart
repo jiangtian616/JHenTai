@@ -6,6 +6,23 @@ class TagDao {
     return (appDb.select(appDb.tag)..where((tag) => tag.namespace.equals(namespace) & tag.key.equals(key))).get();
   }
 
+  static Future<List<TagData>> selectTagsByNamespaceAndKeys(String namespace, Iterable<String> keys) async {
+    final uniqueKeys = keys.toSet().toList();
+    if (uniqueKeys.isEmpty) {
+      return const [];
+    }
+    const chunkSize = 400;
+    if (uniqueKeys.length <= chunkSize) {
+      return (appDb.select(appDb.tag)..where((tag) => tag.namespace.equals(namespace) & tag.key.isIn(uniqueKeys))).get();
+    }
+    final results = <TagData>[];
+    for (int i = 0; i < uniqueKeys.length; i += chunkSize) {
+      final chunk = uniqueKeys.sublist(i, i + chunkSize > uniqueKeys.length ? uniqueKeys.length : i + chunkSize);
+      results.addAll(await (appDb.select(appDb.tag)..where((tag) => tag.namespace.equals(namespace) & tag.key.isIn(chunk))).get());
+    }
+    return results;
+  }
+
   static Future<List<TagData>> selectTagsByKey(String key) {
     return (appDb.select(appDb.tag)..where((tag) => tag.key.equals(key))).get();
   }

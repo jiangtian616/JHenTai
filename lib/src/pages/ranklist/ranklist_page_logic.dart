@@ -31,8 +31,12 @@ class RanklistPageLogic extends OldBasePageLogic {
   Future<List<dynamic>> getGalleriesAndPageInfoByPage(int pageIndex) async {
     log.info('Get ranklist data, type:${state.ranklistType.name}, pageIndex:$pageIndex');
 
-    return await ehRequest.requestRanklistPage(
-      ranklistType: state.ranklistType,
+    return requestPage(state.ranklistType, pageIndex);
+  }
+
+  static Future<List<dynamic>> requestPage(RanklistType type, int pageIndex) {
+    return ehRequest.requestRanklistPage(
+      ranklistType: type,
       pageNo: pageIndex,
       parser: EHSpiderParser.ranklistPage2GalleryPageInfo,
     );

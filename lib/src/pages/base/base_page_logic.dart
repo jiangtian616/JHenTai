@@ -1,16 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:jhentai/src/enum/config_enum.dart';
 import 'package:jhentai/src/extension/dio_exception_extension.dart';
 import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/model/gallery_page.dart';
 import 'package:jhentai/src/model/search_config.dart';
-import 'package:jhentai/src/service/local_config_service.dart';
 import 'package:jhentai/src/setting/preference_setting.dart';
 import 'package:jhentai/src/widget/eh_search_config_dialog.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -19,12 +17,12 @@ import '../../exception/eh_site_exception.dart';
 import '../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../mixin/scroll_to_top_state_mixin.dart';
 import '../../model/gallery.dart';
-import '../../network/eh_request.dart';
 import '../../routes/routes.dart';
+import '../../service/gallery_search_service.dart';
+import '../../service/native_browse_service.dart';
 import '../../service/local_block_rule_service.dart';
 import '../../service/tag_translation_service.dart';
 import '../../setting/user_setting.dart';
-import '../../utils/eh_spider_parser.dart';
 import '../../service/log.dart';
 import '../../utils/route_util.dart';
 import '../../utils/snack_util.dart';
@@ -39,6 +37,23 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
 
   @override
   Scroll2TopStateMixin get scroll2TopState => state;
+
+  @override
+  void jump2Top() {
+    state.nativeGalleryOffset = 0;
+    state.moveNativeGalleryToTop?.call(false);
+    super.jump2Top();
+  }
+
+  @override
+  void scroll2Top() {
+    final move = state.moveNativeGalleryToTop;
+    if (move == null) {
+      super.scroll2Top();
+    } else {
+      move(true);
+    }
+  }
 
   final String appBarId = 'appBarId';
   final String bodyId = 'bodyId';
@@ -58,10 +73,9 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
     super.onInit();
 
     if (useSearchConfig) {
-      localConfigService.read(configKey: ConfigEnum.searchConfig, subConfigKey: searchConfigKey).then((searchConfigString) {
-        if (searchConfigString != null) {
-          Map<String, dynamic> map = jsonDecode(searchConfigString);
-          state.searchConfig = SearchConfig.fromJson(map);
+      GallerySearchService.loadConfig(searchConfigKey).then((config) {
+        if (config != null) {
+          state.searchConfig = config;
         }
       }).whenComplete(() {
         state.searchConfigInitCompleter.complete();
@@ -129,24 +143,9 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
-    List<Gallery> galleries = await postHandleNewGalleries(galleryPage.galleries, cleanDuplicate: false);
-
-    state.galleries = galleries;
-    state.totalCount = galleryPage.totalCount;
-    state.prevGid = galleryPage.prevGid;
-    state.nextGid = galleryPage.nextGid;
-    state.favoriteSortOrder = galleryPage.favoriteSortOrder;
+    await applyGalleryPage(galleryPage, replace: true);
     state.galleryCollectionKey = Key(newUUID());
-
     state.refreshState = LoadingState.idle;
-
-    if (state.nextGid == null && state.prevGid == null && state.galleries.isEmpty) {
-      state.loadingState = LoadingState.noData;
-    } else if (state.nextGid == null) {
-      state.loadingState = LoadingState.noMore;
-    } else {
-      state.loadingState = LoadingState.idle;
-    }
 
     if (updateId != null) {
       updateSafely([updateId]);
@@ -264,20 +263,7 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
-    List<Gallery> galleries = await postHandleNewGalleries(galleryPage.galleries);
-
-    state.galleries.addAll(galleries);
-    state.totalCount = galleryPage.totalCount;
-    state.nextGid = galleryPage.nextGid;
-    state.favoriteSortOrder = galleryPage.favoriteSortOrder;
-
-    if (state.nextGid == null && state.prevGid == null && state.galleries.isEmpty) {
-      state.loadingState = LoadingState.noData;
-    } else if (state.nextGid == null) {
-      state.loadingState = LoadingState.noMore;
-    } else {
-      state.loadingState = LoadingState.idle;
-    }
+    await applyGalleryPage(galleryPage);
 
     updateSafely();
   }
@@ -293,7 +279,7 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
     state.loadingState = LoadingState.loading;
     updateSafely();
 
-    state.scrollController.jumpTo(0);
+    jump2Top();
 
     GalleryPageInfo galleryPage;
     try {
@@ -362,15 +348,14 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
   Future<void> handleTapFilterButton([EHSearchConfigDialogType searchConfigDialogType = EHSearchConfigDialogType.filter]) async {
     await state.searchConfigInitCompleter.future;
 
-    Map<String, dynamic>? result = await Get.dialog(
-      EHSearchConfigDialog(searchConfig: state.searchConfig, type: searchConfigDialogType),
-    );
-
-    if (result == null) {
-      return;
-    }
-
-    SearchConfig searchConfig = result['searchConfig'];
+    final native = searchConfigDialogType == EHSearchConfigDialogType.filter
+        ? await NativeBrowseService.editFilter(state.searchConfig) : (handled: false, config: null);
+    final searchConfig = native.handled
+        ? native.config
+        : (await Get.dialog<Map<String, dynamic>>(
+            EHSearchConfigDialog(searchConfig: state.searchConfig, type: searchConfigDialogType),
+          ))?['searchConfig'] as SearchConfig?;
+    if (searchConfig == null) return;
     state.searchConfig = searchConfig;
 
     /// No need to save at search page
@@ -381,10 +366,10 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
     handleClearAndRefresh();
   }
 
-  void handleTapGalleryCard(Gallery gallery) async {
+  void handleTapGalleryCard(Gallery gallery, {Uint8List? coverPreview}) {
     toRoute(
       Routes.details,
-      arguments: DetailsPageArgument(galleryUrl: gallery.galleryUrl, gallery: gallery),
+      arguments: DetailsPageArgument(galleryUrl: gallery.galleryUrl, gallery: gallery, coverPreview: coverPreview),
     );
   }
 
@@ -397,24 +382,40 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
 
     await state.searchConfigInitCompleter.future;
 
-    return ehRequest.requestGalleryPage(
-      prevGid: prevGid,
-      nextGid: nextGid,
-      seek: seek,
-      searchConfig: state.searchConfig,
-      parser: EHSpiderParser.galleryPage2GalleryPageInfo,
-    );
+    return GallerySearchService.requestPage(config: state.searchConfig, prevGid: prevGid, nextGid: nextGid, seek: seek);
   }
 
-  Future<void> saveSearchConfig(SearchConfig searchConfig) async {
-    await localConfigService.write(
-      configKey: ConfigEnum.searchConfig,
-      subConfigKey: searchConfigKey,
-      value: jsonEncode(searchConfig),
-    );
+  Future<void> saveSearchConfig(SearchConfig searchConfig) => GallerySearchService.saveConfig(searchConfigKey, searchConfig);
+
+  /// Applies an initial/refresh page or appends the next page using the
+  /// same result, deduplication and pagination rules on both platforms.
+  Future<void> applyGalleryPage(GalleryPageInfo page, {bool replace = false, bool preloadCovers = true}) async {
+    final galleries = preloadCovers
+        ? await postHandleNewGalleries(page.galleries, cleanDuplicate: !replace)
+        : await _postHandleNewGalleries(page.galleries, cleanDuplicate: !replace, preloadCovers: false);
+    if (replace) {
+      state.galleries = galleries;
+      state.prevGid = page.prevGid;
+    } else {
+      state.galleries.addAll(galleries);
+    }
+    state.totalCount = page.totalCount;
+    state.nextGid = page.nextGid;
+    state.favoriteSortOrder = page.favoriteSortOrder;
+    if (state.nextGid == null && state.prevGid == null && state.galleries.isEmpty) {
+      state.loadingState = LoadingState.noData;
+    } else if (state.nextGid == null) {
+      state.loadingState = LoadingState.noMore;
+    } else {
+      state.loadingState = LoadingState.idle;
+    }
   }
 
-  Future<List<Gallery>> postHandleNewGalleries(List<Gallery> galleries, {bool cleanDuplicate = true}) async {
+  Future<List<Gallery>> postHandleNewGalleries(List<Gallery> galleries, {bool cleanDuplicate = true}) {
+    return _postHandleNewGalleries(galleries, cleanDuplicate: cleanDuplicate, preloadCovers: true);
+  }
+
+  Future<List<Gallery>> _postHandleNewGalleries(List<Gallery> galleries, {bool cleanDuplicate = true, bool preloadCovers = true}) async {
     if (cleanDuplicate) {
       _cleanDuplicateGallery(galleries);
     }
@@ -423,7 +424,7 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
 
     List<Gallery> filteredGalleries = await _filterByBlockingRules(galleries);
 
-    if (preferenceSetting.preloadGalleryCover.isTrue) {
+    if (preloadCovers && preferenceSetting.preloadGalleryCover.isTrue) {
       for (Gallery gallery in galleries) {
         getNetworkImageData(gallery.cover.url, useCache: true);
       }
@@ -452,8 +453,6 @@ abstract class BasePageLogic extends GetxController with Scroll2TopLogicMixin {
   }
 
   Future<void> _translateGalleryTagsIfNeeded(List<Gallery> galleries) async {
-    await Future.wait(galleries.map((gallery) {
-      return tagTranslationService.translateTagsIfNeeded(gallery.tags);
-    }).toList());
+    await tagTranslationService.translateGalleriesTagsIfNeeded(galleries.map((g) => g.tags));
   }
 }
