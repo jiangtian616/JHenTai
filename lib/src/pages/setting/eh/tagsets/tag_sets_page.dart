@@ -44,10 +44,22 @@ class TagSetsPage extends StatelessWidget {
               )
             : GetBuilder<TagSetsLogic>(
                 id: TagSetsLogic.titleId,
-                builder: (_) => Text(state.tagSets.isEmpty ? 'myTags'.tr : state.tagSets.firstWhere((t) => t.number == state.currentTagSetNo).name),
+                builder: (_) => Text(
+                  state.tagSets.firstWhereOrNull((t) => t.number == state.currentTagSetNo)?.name ?? 'myTags'.tr,
+                ),
               ),
       ),
       actions: [
+        GetBuilder<TagSetsLogic>(
+          id: TagSetsLogic.titleId,
+          builder: (_) => state.isLocalTagSet
+              ? IconButton(
+                  icon: const Icon(Icons.add),
+                  tooltip: 'addLocalTags'.tr,
+                  onPressed: () => logic.handleAddLocalTag(context),
+                )
+              : const SizedBox(),
+        ),
         GetBuilder<TagSetsLogic>(
           id: TagSetsLogic.searchId,
           builder: (_) => IconButton(
@@ -150,7 +162,7 @@ class TagSetsPage extends StatelessWidget {
               child: Column(
                 children: [
                   if (state.searchMode && state.searchKeyword.isNotEmpty) _buildAutoCompleteSuggestions(context),
-                  if (state.searchMode && state.searchKeyword.isNotEmpty && logic.filteredTags.isEmpty)
+                  if (logic.filteredTags.isEmpty)
                     Expanded(child: Center(child: Text('noData'.tr)))
                   else
                     Expanded(

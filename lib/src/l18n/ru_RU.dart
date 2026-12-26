@@ -941,6 +941,15 @@ class ru_RU {
       'tagActionHideHint': 'Добавить этот тег в скрытый набор',
       'tagActionTagSetsHint': 'Открыть управление наборами тегов',
       'currentTagSet': 'Текущий',
+      'localTagSet': 'Локальные подписки',
+      'localTagSetHint': 'Неограниченные локальные отслеживаемые и скрытые теги',
+      'tagActionLocalFollow': 'Локальная подписка',
+      'tagActionLocalFollowHint': 'Добавить этот тег в локальные подписки',
+      'addLocalWatchedTagSuccess': 'Добавлено в локальные отслеживаемые теги',
+      'addLocalHiddenTagSuccess': 'Добавлено в локальные скрытые теги',
+      'onlineWatched': 'Отслеживаемое онлайн',
+      'localTagSetBatch': 'Группа %s (%s тегов)',
+      'localWatchedEmptyHint': 'Локальных подписок пока нет. Удерживайте тег или нажмите ниже, чтобы добавить.',
 
       /// tag namespace
       'language': 'Язык',

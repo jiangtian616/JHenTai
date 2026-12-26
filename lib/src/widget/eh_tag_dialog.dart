@@ -13,6 +13,7 @@ class EHTagDialog extends StatefulWidget {
   final String apikey;
   final EHTagVoteStatus? voteStatus;
   final OnTagVoted? onTagVoted;
+  final VoidCallback? onTagSetChanged;
 
   const EHTagDialog({
     Key? key,
@@ -22,6 +23,7 @@ class EHTagDialog extends StatefulWidget {
     required this.apikey,
     this.voteStatus,
     this.onTagVoted,
+    this.onTagSetChanged,
   }) : super(key: key);
 
   @override
@@ -48,6 +50,9 @@ class _EHTagDialogState extends State<EHTagDialog> with EHTagVoteLogicMixin<EHTa
 
   @override
   OnTagVoted? get onTagVoted => widget.onTagVoted;
+
+  @override
+  VoidCallback? get onTagSetChanged => widget.onTagSetChanged;
 
   @override
   void initState() {
@@ -80,7 +85,9 @@ class _EHTagDialogState extends State<EHTagDialog> with EHTagVoteLogicMixin<EHTa
               voteDownState: voteDownState,
               addWatchedTagState: addWatchedTagState,
               addHiddenTagState: addHiddenTagState,
+              localTagState: localTagState,
               tagInfo: findOnlineTag(),
+              localTag: findLocalTag(),
               onVoteUp: () => vote(isVotingUp: true),
               onVoteDown: () => vote(isVotingUp: false),
               onFollow: () {
@@ -99,6 +106,7 @@ class _EHTagDialogState extends State<EHTagDialog> with EHTagVoteLogicMixin<EHTa
                   handleAddTagToSet(watch: false);
                 }
               },
+              onLocalSubscribe: handleLocalSubscribe,
               onGotoTagSets: gotoTagSets,
             ),
           ],

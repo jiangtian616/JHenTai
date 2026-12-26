@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
+import 'package:jhentai/src/model/tag_set.dart';
 import 'package:jhentai/src/widget/loading_state_indicator.dart';
 
 class EHTagDialogDesktopActions extends StatelessWidget {
@@ -9,12 +10,15 @@ class EHTagDialogDesktopActions extends StatelessWidget {
   final LoadingState voteDownState;
   final LoadingState addWatchedTagState;
   final LoadingState addHiddenTagState;
+  final LoadingState localTagState;
   final ({int tagSetNo, bool watched, bool hidden})? tagInfo;
+  final WatchedTag? localTag;
 
   final VoidCallback onVoteUp;
   final VoidCallback onVoteDown;
   final VoidCallback onFollow;
   final VoidCallback onHide;
+  final VoidCallback onLocalSubscribe;
   final VoidCallback onGotoTagSets;
 
   const EHTagDialogDesktopActions({
@@ -24,11 +28,14 @@ class EHTagDialogDesktopActions extends StatelessWidget {
     required this.voteDownState,
     required this.addWatchedTagState,
     required this.addHiddenTagState,
+    required this.localTagState,
     required this.tagInfo,
+    required this.localTag,
     required this.onVoteUp,
     required this.onVoteDown,
     required this.onFollow,
     required this.onHide,
+    required this.onLocalSubscribe,
     required this.onGotoTagSets,
   }) : super(key: key);
 
@@ -80,6 +87,17 @@ class EHTagDialogDesktopActions extends StatelessWidget {
               tooltip: tagInfo?.hidden == true ? '${'hidden'.tr} · #${tagInfo!.tagSetNo}' : 'tagActionHideHint'.tr,
               onTap: onHide,
             ),
+          _ActionButton(
+            activeIcon: localTag?.hidden == true ? Icons.visibility_off : Icons.bookmark,
+            inactiveIcon: Icons.bookmark_border,
+            label: 'tagActionLocalFollow'.tr,
+            active: localTag != null,
+            state: localTagState,
+            tooltip: localTag != null
+                ? '${localTag!.watched ? 'watched'.tr : localTag!.hidden ? 'hidden'.tr : 'nope'.tr} · ${'local'.tr}'
+                : 'tagActionLocalFollowHint'.tr,
+            onTap: onLocalSubscribe,
+          ),
           _ActionButton(
             activeIcon: Icons.settings,
             inactiveIcon: Icons.settings_outlined,

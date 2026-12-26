@@ -932,6 +932,15 @@ Example 2: Block comments with a score not exceeding 10————Comment Score
       'tagActionHideHint': 'Add this tag to a hidden tag set',
       'tagActionTagSetsHint': 'Open tag set management',
       'currentTagSet': 'Current',
+      'localTagSet': 'Local Subscriptions',
+      'localTagSetHint': 'Unlimited local watched and hidden tags',
+      'tagActionLocalFollow': 'Local Subscribe',
+      'tagActionLocalFollowHint': 'Add this tag to local subscriptions',
+      'addLocalWatchedTagSuccess': 'Added to local subscribed tags',
+      'addLocalHiddenTagSuccess': 'Added to local hidden tags',
+      'onlineWatched': 'Online Watched',
+      'localTagSetBatch': 'Group %s (%s tags)',
+      'localWatchedEmptyHint': 'No local subscribed tags yet. Long-press a tag or tap below to add.',
 
       /// tag namespace
       'language': 'Language',

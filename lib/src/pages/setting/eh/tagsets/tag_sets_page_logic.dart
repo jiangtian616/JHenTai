@@ -14,11 +14,14 @@ import '../../../../exception/eh_site_exception.dart';
 import '../../../../mixin/scroll_to_top_logic_mixin.dart';
 import '../../../../mixin/scroll_to_top_state_mixin.dart';
 import '../../../../model/tag_set.dart';
+import '../../../../service/local_tag_service.dart';
 import '../../../../service/tag_translation_service.dart';
 import '../../../../utils/color_util.dart';
 import '../../../../service/log.dart';
 import '../../../../utils/snack_util.dart';
+import '../../../../widget/eh_add_tag_dialog.dart';
 import '../../../../widget/loading_state_indicator.dart';
+import '../../../details/details_page_logic.dart';
 import 'tag_sets_page_state.dart';
 
 class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
@@ -37,6 +40,11 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
   @override
   void onInit() {
     super.onInit();
+    if (Get.arguments is int) {
+      state.currentTagSetNo = Get.arguments as int;
+    } else if (!userSetting.hasLoggedIn()) {
+      state.currentTagSetNo = LocalTagService.localTagSetNo;
+    }
     getCurrentTagSet();
   }
 
@@ -102,10 +110,14 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
   }
 
   Future<void> getCurrentTagSet() async {
-    state.tagSets.clear();
+    if (state.isLocalTagSet) {
+      await _loadLocalTagSet();
+      return;
+    }
+
     state.tags.clear();
     state.loadingState = LoadingState.loading;
-    updateSafely([tagSetId, bodyId]);
+    updateSafely([titleId, tagSetId, bodyId]);
 
     ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey}) pageInfo;
     try {
@@ -132,7 +144,7 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
 
     state.currentTagSetEnable = pageInfo.tagSetEnable;
     state.currentTagSetBackgroundColor = pageInfo.tagSetBackgroundColor;
-    state.tagSets = pageInfo.tagSets;
+    state.onlineTagSets = pageInfo.tagSets;
     state.tags = pageInfo.tags;
     state.apikey = pageInfo.apikey;
 
@@ -142,12 +154,48 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     updateSafely([titleId, tagSetId, bodyId]);
   }
 
+  Future<void> _loadLocalTagSet() async {
+    state.tags = localTagService.tags.map((t) => t.copyWith()).toList();
+    state.currentTagSetEnable = localTagService.enable;
+    state.currentTagSetBackgroundColor = localTagService.backgroundColor;
+
+    await _translateTagNamesIfNeeded();
+
+    state.loadingState = LoadingState.success;
+    updateSafely([titleId, tagSetId, bodyId]);
+
+    if (userSetting.hasLoggedIn() && state.onlineTagSets.isEmpty) {
+      _loadOnlineTagSetNamesSilently();
+    }
+  }
+
+  Future<void> _loadOnlineTagSetNamesSilently() async {
+    try {
+      final pageInfo = await ehRequest.requestMyTagsPage(
+        tagSetNo: MyTagsSetting.defaultTagSetNo,
+        parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey,
+      );
+      state.onlineTagSets = pageInfo.tagSets;
+      updateSafely([titleId]);
+    } catch (_) {
+      // Ignore background fetch failure while viewing local tag set.
+    }
+  }
+
   Future<void> handleUpdateTagSetColor(Color? newColor) async {
     if (newColor == state.currentTagSetBackgroundColor) {
       return;
     }
 
-    state.tagSets.clear();
+    if (state.isLocalTagSet) {
+      await localTagService.updateDefaultColor(newColor);
+      state.currentTagSetBackgroundColor = newColor;
+      updateSafely([tagSetId, bodyId]);
+      DetailsPageLogic.current?.refreshWatchedTagColors();
+      toast('success'.tr);
+      return;
+    }
+
     state.tags.clear();
     state.loadingState = LoadingState.loading;
     updateSafely([tagSetId, bodyId]);
@@ -190,12 +238,30 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
+    if (state.isLocalTagSet) {
+      await localTagService.updateTag(newTag);
+      state.tags[tagSetIndex] = newTag;
+      updateSafely(['$tagId::${newTag.tagId}']);
+      DetailsPageLogic.current?.refreshWatchedTagColors();
+      toast('success'.tr);
+      return;
+    }
+
     await _updateTag(newTag);
   }
 
   Future<void> deleteTag(int tagSetIndex) async {
     WatchedTag tag = state.tags[tagSetIndex];
     log.info('Delete tag:$tag');
+
+    if (state.isLocalTagSet) {
+      await localTagService.removeTagById(tag.tagId);
+      toast('${'deleteTagSuccess'.tr}: ${tag.tagData.namespace}:${tag.tagData.key}');
+      state.tags.removeAt(tagSetIndex);
+      updateSafely([bodyId]);
+      DetailsPageLogic.current?.refreshWatchedTagColors();
+      return;
+    }
 
     state.updateTagState = LoadingState.loading;
     updateSafely(['$tagId::${tag.tagId}']);
@@ -275,6 +341,28 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     updateSafely(['$tagId::${tag.tagId}']);
 
     myTagsSetting.refreshOnlineTagSets(state.currentTagSetNo);
+  }
+
+  Future<void> handleAddLocalTag(BuildContext context) async {
+    final String? rawInput = await showDialog<String>(context: context, builder: (_) => EHAddTagDialog());
+    Get.delete<EHAddTagDialogLogic>(force: true);
+    if (rawInput == null || rawInput.trim().isEmpty) {
+      return;
+    }
+
+    final List<TagData> parsedTags = LocalTagService.parseRawTagInput(rawInput);
+    if (parsedTags.isEmpty) {
+      toast('invalid'.tr);
+      return;
+    }
+
+    for (final TagData tag in parsedTags) {
+      await localTagService.addOrUpdateTag(tagData: tag, watched: true, hidden: false, weight: 10);
+    }
+
+    await _loadLocalTagSet();
+    DetailsPageLogic.current?.refreshWatchedTagColors();
+    toast('addLocalWatchedTagSuccess'.tr);
   }
 
   Future<void> _translateTagNamesIfNeeded() async {

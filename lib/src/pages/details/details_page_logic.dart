@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
-import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/database/dao/archive_dao.dart';
 import 'package:jhentai/src/database/dao/gallery_dao.dart';
 import 'package:jhentai/src/database/database.dart';
@@ -63,6 +62,7 @@ import '../../service/history_service.dart';
 import '../../service/gallery_download/download_path_resolver.dart';
 import '../../service/gallery_download/gallery_download_service.dart';
 import '../../service/local_block_rule_service.dart';
+import '../../service/local_tag_service.dart';
 import '../../service/storage_service.dart';
 import '../../setting/eh_setting.dart';
 import '../../setting/read_setting.dart';
@@ -890,6 +890,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
         apikey: state.apikey!,
         voteStatus: tag.voteStatus,
         onTagVoted: (bool isVoted, bool isCancel) => onTagVoted(tag, isVoted, isCancel),
+        onTagSetChanged: refreshWatchedTagColors,
       ));
     } else {
       EHTagBottomSheet.show(
@@ -899,6 +900,7 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
         apikey: state.apikey!,
         voteStatus: tag.voteStatus,
         onTagVoted: (bool isVoted, bool isCancel) => onTagVoted(tag, isVoted, isCancel),
+        onTagSetChanged: refreshWatchedTagColors,
       );
     }
   }
@@ -1278,26 +1280,31 @@ class DetailsPageLogic extends GetxController with LoginRequiredMixin, Scroll2To
     return updateIds;
   }
 
-  void _addColor2WatchedTags(LinkedHashMap<String, List<GalleryTag>> fullTags) {
+  void refreshWatchedTagColors() {
+    if (state.galleryDetails == null) {
+      return;
+    }
+    _addColor2WatchedTags(state.galleryDetails!.tags, resetExisting: true);
+    updateSafely([detailsId]);
+  }
+
+  void _addColor2WatchedTags(LinkedHashMap<String, List<GalleryTag>> fullTags, {bool resetExisting = false}) {
     for (List<GalleryTag> tags in fullTags.values) {
       for (GalleryTag tag in tags) {
-        if (tag.color != null || tag.backgroundColor != null) {
+        if (resetExisting) {
+          tag.color = null;
+          tag.backgroundColor = null;
+        } else if (tag.color != null || tag.backgroundColor != null) {
           continue;
         }
 
-        ({Color? tagSetBackGroundColor, WatchedTag tag})? tagInfo = myTagsSetting.getOnlineTagSetByTagData(tag.tagData);
+        final ({Color? tagSetBackGroundColor, WatchedTag tag})? tagInfo =
+            myTagsSetting.getOnlineTagSetByTagData(tag.tagData) ?? localTagService.getLocalTagByTagData(tag.tagData);
         if (tagInfo == null) {
           continue;
         }
 
-        Color? backGroundColor = tagInfo.tag.backgroundColor ?? tagInfo.tagSetBackGroundColor;
-        bool hidden = tagInfo.tag.hidden || tagInfo.tag.weight < 0;
-        tag.backgroundColor = backGroundColor ?? (hidden ? UIConfig.ehHiddenTagDefaultBackGroundColor : UIConfig.ehWatchedTagDefaultBackGroundColor);
-        tag.color = backGroundColor == null
-            ? const Color(0xFFF1F1F1)
-            : ThemeData.estimateBrightnessForColor(backGroundColor) == Brightness.light
-                ? const Color.fromRGBO(9, 9, 9, 1)
-                : const Color(0xFFF1F1F1);
+        LocalTagService.applyTagColor(tag, tagInfo);
       }
     }
   }

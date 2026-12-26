@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
+import 'package:jhentai/src/model/tag_set.dart';
 import 'package:jhentai/src/widget/loading_state_indicator.dart';
 
 /// Scrollable action list for the mobile tag bottom sheet.
-/// Common actions (vote / follow / hide) are visible by default; management
+/// Common actions (vote / follow / hide / local follow) are visible by default; management
 /// actions (tag sets) are revealed by swiping up inside this list.
 class EHTagDialogMobileActions extends StatelessWidget {
   final bool? currentVote;
@@ -12,12 +13,15 @@ class EHTagDialogMobileActions extends StatelessWidget {
   final LoadingState voteDownState;
   final LoadingState addWatchedTagState;
   final LoadingState addHiddenTagState;
+  final LoadingState localTagState;
   final ({int tagSetNo, bool watched, bool hidden})? tagInfo;
+  final WatchedTag? localTag;
 
   final VoidCallback onVoteUp;
   final VoidCallback onVoteDown;
   final VoidCallback onFollow;
   final VoidCallback onHide;
+  final VoidCallback onLocalSubscribe;
   final VoidCallback onGotoTagSets;
 
   const EHTagDialogMobileActions({
@@ -27,22 +31,25 @@ class EHTagDialogMobileActions extends StatelessWidget {
     required this.voteDownState,
     required this.addWatchedTagState,
     required this.addHiddenTagState,
+    required this.localTagState,
     required this.tagInfo,
+    required this.localTag,
     required this.onVoteUp,
     required this.onVoteDown,
     required this.onFollow,
     required this.onHide,
+    required this.onLocalSubscribe,
     required this.onGotoTagSets,
   }) : super(key: key);
 
-  /// Number of common actions always visible without scrolling (vote up / down, follow, hide).
-  static const int _commonActionCount = 4;
+  /// Number of common actions always visible without scrolling (vote up / down, follow, hide, local subscribe).
+  static const int _commonActionCount = 5;
 
   @override
   Widget build(BuildContext context) {
-    // The visible height is capped slightly below the full height of the common actions,
-    // so the last visible tile is clipped by the fade and hints at more content below.
-    const double visibleHeight = _commonActionCount * 48.0 - 12;
+    // Cap height slightly beyond common actions so all 5 common actions stay visible
+    // while the management action peeks under the bottom fade.
+    const double visibleHeight = _commonActionCount * 48.0 + 12;
 
     return ShaderMask(
       // Bottom edge fades out to hint that more actions can be revealed by swiping up.
@@ -105,6 +112,17 @@ class EHTagDialogMobileActions extends StatelessWidget {
             subtitle: tagInfo?.hidden == true ? '${'hidden'.tr} · #${tagInfo!.tagSetNo}' : null,
             onTap: onHide,
           ),
+        _ActionTile(
+          activeIcon: localTag?.hidden == true ? Icons.visibility_off : Icons.bookmark,
+          inactiveIcon: Icons.bookmark_border,
+          label: 'tagActionLocalFollow'.tr,
+          active: localTag != null,
+          state: localTagState,
+          subtitle: localTag == null
+              ? null
+              : '${localTag!.watched ? 'watched'.tr : localTag!.hidden ? 'hidden'.tr : 'nope'.tr} · ${'local'.tr}',
+          onTap: onLocalSubscribe,
+        ),
         ListTile(
           dense: true,
           leading: const Icon(Icons.settings_outlined),

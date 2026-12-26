@@ -8,6 +8,7 @@ import '../config/ui_config.dart';
 import '../exception/eh_site_exception.dart';
 import '../model/tag_set.dart';
 import '../network/eh_request.dart';
+import '../service/local_tag_service.dart';
 import '../setting/preference_setting.dart';
 import '../utils/eh_spider_parser.dart';
 import '../service/log.dart';
@@ -20,7 +21,10 @@ class EHTagSetDialog extends StatefulWidget {
   /// picking it again removes the tag from that set.
   final int? currentTagSetNo;
 
-  const EHTagSetDialog({super.key, this.currentTagSetNo});
+  /// Whether the tag is currently in the local subscribed tag set.
+  final bool isLocallySubscribed;
+
+  const EHTagSetDialog({super.key, this.currentTagSetNo, this.isLocallySubscribed = false});
 
   @override
   State<EHTagSetDialog> createState() => _EHTagSetDialogState();
@@ -63,7 +67,17 @@ class _EHTagSetDialogState extends State<EHTagSetDialog> {
                 ),
               )
               .toList(),
-        if (_loadingState == LoadingState.success && preferenceSetting.enableDefaultTagSet.isTrue)
+        if (_loadingState == LoadingState.success && _tagSets.isNotEmpty) const Divider(height: 8),
+        ListTile(
+          leading: const Icon(Icons.bookmark_outline, size: 20),
+          title: Text('localTagSet'.tr),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          trailing: widget.isLocallySubscribed
+              ? Text('currentTagSet'.tr, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))
+              : null,
+          onTap: () => backRoute(result: (tagSetNo: LocalTagService.localTagSetNo, remember: remember)),
+        ),
+        if ((_loadingState == LoadingState.success || _loadingState == LoadingState.error) && preferenceSetting.enableDefaultTagSet.isTrue)
           ListTile(
             dense: true,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),

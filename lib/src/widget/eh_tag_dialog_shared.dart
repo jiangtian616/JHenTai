@@ -25,6 +25,7 @@ import '../database/database.dart';
 import '../model/gallery_tag.dart';
 import '../model/tag_set.dart';
 import '../network/eh_request.dart';
+import '../service/local_tag_service.dart';
 import '../setting/user_setting.dart';
 import '../service/log.dart';
 import '../utils/color_util.dart';
@@ -62,12 +63,15 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
 
   OnTagVoted? get onTagVoted;
 
+  VoidCallback? get onTagSetChanged => null;
+
   EHTagVoteStatus? get voteStatus;
 
   LoadingState voteUpState = LoadingState.idle;
   LoadingState voteDownState = LoadingState.idle;
   LoadingState addWatchedTagState = LoadingState.idle;
   LoadingState addHiddenTagState = LoadingState.idle;
+  LoadingState localTagState = LoadingState.idle;
 
   bool? currentVote;
 
@@ -100,6 +104,8 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
     }
     return null;
   }
+
+  WatchedTag? findLocalTag() => localTagService.findTagByData(tagData);
 
   Future<void> vote({required bool isVotingUp}) async {
     if (!userSetting.hasLoggedIn()) {
@@ -188,7 +194,85 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
     }
   }
 
+  Future<void> handleLocalSubscribe() async {
+    if (localTagState == LoadingState.loading) {
+      return;
+    }
+
+    if (findLocalTag() != null) {
+      showLocalTagEditDialog();
+      return;
+    }
+
+    await doAddLocalTag(watch: true);
+  }
+
+  Future<void> doAddLocalTag({required bool watch}) async {
+    setStateSafely(() => localTagState = LoadingState.loading);
+    await localTagService.addOrUpdateTag(
+      tagData: tagData,
+      watched: watch,
+      hidden: !watch,
+      weight: 10,
+    );
+    setStateSafely(() => localTagState = LoadingState.success);
+    onTagSetChanged?.call();
+    toast(watch ? 'addLocalWatchedTagSuccess'.tr : 'addLocalHiddenTagSuccess'.tr);
+  }
+
+  void showLocalTagEditDialog() {
+    final WatchedTag? localTag = findLocalTag();
+    if (localTag == null) {
+      return;
+    }
+
+    final WatchedTag displayTag = localTag.tagData.tagName == null && tagData.tagName != null ? localTag.copyWith(tagData: tagData) : localTag;
+    final bool useDialog = !styleSetting.isInMobileLayout;
+
+    final Widget dialog = EHTagEditDialog(
+      tag: displayTag,
+      tagSetBackgroundColor: localTagService.backgroundColor,
+      isDialog: useDialog,
+      onConfirm: (_, WatchedTag newTag) => doUpdateLocalTag(newTag),
+      onDelete: (_) => doDeleteLocalTag(),
+    );
+
+    if (useDialog) {
+      Get.dialog(Dialog(child: dialog), barrierDismissible: true);
+    } else {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => SingleChildScrollView(child: dialog),
+      );
+    }
+  }
+
+  Future<void> doUpdateLocalTag(WatchedTag newTag) async {
+    setStateSafely(() => localTagState = LoadingState.loading);
+    await localTagService.updateTag(newTag);
+    setStateSafely(() => localTagState = LoadingState.idle);
+    onTagSetChanged?.call();
+    toast('success'.tr);
+  }
+
+  Future<void> doDeleteLocalTag() async {
+    setStateSafely(() => localTagState = LoadingState.loading);
+    await localTagService.removeTag(tagData.namespace, tagData.key);
+    setStateSafely(() => localTagState = LoadingState.idle);
+    onTagSetChanged?.call();
+    toast('deleteTagSuccess'.tr);
+  }
+
   Future<void> handleAddTagToSet({required bool watch}) async {
+    if (preferenceSetting.enableDefaultTagSet.isTrue &&
+        userSetting.defaultTagSetNo.value == LocalTagService.localTagSetNo &&
+        findOnlineTag() == null) {
+      await doAddLocalTag(watch: watch);
+      return;
+    }
+
     if (!userSetting.hasLoggedIn()) {
       showLoginToast();
       return;
@@ -210,8 +294,25 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
       return;
     }
 
-    ({int tagSetNo, bool remember})? result = await Get.dialog(EHTagSetDialog(currentTagSetNo: previousTagSetNo));
+    ({int tagSetNo, bool remember})? result = await Get.dialog(
+      EHTagSetDialog(
+        currentTagSetNo: previousTagSetNo,
+        isLocallySubscribed: findLocalTag() != null,
+      ),
+    );
     if (result == null) {
+      return;
+    }
+
+    if (result.tagSetNo == LocalTagService.localTagSetNo) {
+      if (result.remember == true) {
+        userSetting.saveDefaultTagSetNo(LocalTagService.localTagSetNo);
+      }
+      if (findLocalTag() != null) {
+        await doDeleteLocalTag();
+      } else {
+        await doAddLocalTag(watch: watch);
+      }
       return;
     }
 
@@ -311,6 +412,7 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
       addWatchedTagState = LoadingState.idle;
       addHiddenTagState = LoadingState.idle;
     });
+    onTagSetChanged?.call();
 
     toast('success'.tr);
   }
@@ -363,6 +465,7 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
       addWatchedTagState = LoadingState.idle;
       addHiddenTagState = LoadingState.idle;
     });
+    onTagSetChanged?.call();
 
     toast('deleteTagSuccess'.tr);
   }
@@ -424,17 +527,18 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
         addHiddenTagState = LoadingState.success;
       }
     });
+    onTagSetChanged?.call();
 
     toast(watch ? 'addNewWatchedTagSetSuccess'.tr : 'addNewHiddenTagSetSuccess'.tr);
   }
 
   void gotoTagSets() {
-    if (!userSetting.hasLoggedIn()) {
-      showLoginToast();
-      return;
-    }
     backRoute();
-    toRoute(Routes.tagSets);
+    if (!userSetting.hasLoggedIn() || (findOnlineTag() == null && findLocalTag() != null)) {
+      toRoute(Routes.tagSets, arguments: LocalTagService.localTagSetNo);
+    } else {
+      toRoute(Routes.tagSets);
+    }
   }
 }
 
