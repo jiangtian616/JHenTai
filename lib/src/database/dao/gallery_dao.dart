@@ -7,10 +7,20 @@ class GalleryDao {
     return appDb.select(appDb.galleryDownloaded).get();
   }
 
-  static Future<List<GalleryDownloadedData>> selectGalleriesForTagRefresh(int pageNo, int pageSize) {
+  static Future<List<GalleryDownloadedData>> selectGalleriesForTagRefresh(
+    int pageSize, {
+    required String refreshBefore,
+    int offset = 0,
+  }) {
     return (appDb.select(appDb.galleryDownloaded)
-          ..orderBy([(gallery) => OrderingTerm(expression: gallery.tagRefreshTime)])
-          ..limit(pageSize, offset: (pageNo - 1) * pageSize))
+          ..where((gallery) =>
+              (gallery.tagRefreshTime.isNull() | gallery.tagRefreshTime.isSmallerThanValue(refreshBefore)) &
+              gallery.token.equals('').not())
+          ..orderBy([
+            (gallery) => OrderingTerm(expression: gallery.tagRefreshTime),
+            (gallery) => OrderingTerm(expression: gallery.gid),
+          ])
+          ..limit(pageSize, offset: offset))
         .get();
   }
 

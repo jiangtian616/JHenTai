@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:get/get.dart';
@@ -121,83 +120,65 @@ class LocalGalleryService extends GetxController with GridBasePageServiceMixin, 
     });
   }
 
-  Future<LocalGalleryParseResult> _parseDirectory(Directory directory, bool isRootDir) {
-    Completer<LocalGalleryParseResult> completer = Completer();
+  Future<LocalGalleryParseResult> _parseDirectory(Directory directory, bool isRootDir) async {
     LocalGalleryParseResult result = LocalGalleryParseResult();
 
-    Future<bool> future = directory.exists();
-
-    /// skip if it is JHenTai gallery directory -> metadata file exists
-    future = future.then<bool>((success) {
-      if (success) {
-        return File(join(directory.path, GalleryDownloadService.metadataFileName)).exists().then((value) => !value);
-      } else {
-        completer.isCompleted ? null : completer.complete(result);
-        return false;
+    try {
+      if (!await directory.exists()) {
+        return result;
       }
-    }).catchError((e, stack) {
-      completer.isCompleted ? null : completer.completeError(e, stack);
-      return false;
-    });
 
-    future = future.then<bool>((success) {
-      if (success) {
-        return File(join(directory.path, ArchiveDownloadService.metadataFileName)).exists().then((value) => !value);
-      } else {
-        completer.isCompleted ? null : completer.complete(result);
-        return false;
+      /// skip if it is JHenTai gallery directory -> metadata file exists
+      if (await File(join(directory.path, GalleryDownloadService.metadataFileName)).exists()) {
+        return result;
       }
-    }).catchError((e, stack) {
-      completer.isCompleted ? null : completer.completeError(e, stack);
-      return false;
-    });
-
-    /// recursively list all files in directory
-    future = future.then<bool>((success) {
-      if (success) {
-        List<Future> subFutures = [];
-        List<File> images = [];
-        String parentPath = isRootDir ? rootPath : directory.parent.path;
-
-        directory.list().listen(
-          (entity) {
-            if (entity is File && FileUtil.isImageExtension(entity.path) && result.isLegalGalleryDir == false) {
-              result.isLegalGalleryDir = true;
-              images.add(entity);
-            } else if (entity is Directory) {
-              subFutures.add(
-                _parseDirectory(entity, false).then((subResult) {
-                  if (subResult.isLegalGalleryDir || subResult.isLegalNestedGalleryDir) {
-                    result.isLegalNestedGalleryDir = true;
-                    (path2SubDir[parentPath] ??= []).addIfNotExists(directory.path);
-                    path2SubDir[parentPath]!.sort((a, b) => FileUtil.naturalCompare(basenameWithoutExtension(a), basenameWithoutExtension(b)));
-                  }
-                }),
-              );
-            }
-          },
-          onDone: () {
-            if (result.isLegalGalleryDir) {
-              images.sort(FileUtil.naturalCompareFile);
-              _initGalleryInfoInMemory(directory, images[0], parentPath);
-            }
-
-            Future.wait(subFutures).then((_) {
-              completer.isCompleted ? null : completer.complete(result);
-            });
-          },
-          onError: completer.completeError,
-        );
-      } else {
-        completer.isCompleted ? null : completer.complete(result);
+      if (await File(join(directory.path, ArchiveDownloadService.metadataFileName)).exists()) {
+        return result;
       }
-      return success;
-    }).catchError((e, stack) {
-      completer.isCompleted ? null : completer.completeError(e, stack);
-      return false;
-    });
+    } catch (e, stack) {
+      log.error('_parseDirectory check failed, path: ${directory.path}', e, stack);
+      return result;
+    }
 
-    return completer.future;
+    List<Future<void>> subFutures = [];
+    List<File> images = [];
+    String parentPath = isRootDir ? rootPath : directory.parent.path;
+
+    try {
+      await for (FileSystemEntity entity in directory.list()) {
+        if (entity is File && FileUtil.isImageExtension(entity.path) && result.isLegalGalleryDir == false) {
+          result.isLegalGalleryDir = true;
+          images.add(entity);
+        } else if (entity is Directory) {
+          subFutures.add(
+            _parseDirectory(entity, false).then((subResult) {
+              if (subResult.isLegalGalleryDir || subResult.isLegalNestedGalleryDir) {
+                result.isLegalNestedGalleryDir = true;
+                (path2SubDir[parentPath] ??= []).addIfNotExists(directory.path);
+                path2SubDir[parentPath]!.sort((a, b) => FileUtil.naturalCompare(basenameWithoutExtension(a), basenameWithoutExtension(b)));
+              }
+            }),
+          );
+        }
+      }
+    } catch (e, stack) {
+      log.error('_parseDirectory list failed, path: ${directory.path}', e, stack);
+    }
+
+    if (result.isLegalGalleryDir) {
+      images.sort(FileUtil.naturalCompareFile);
+      _initGalleryInfoInMemory(directory, images[0], parentPath);
+    }
+
+    if (subFutures.isNotEmpty) {
+      try {
+        await Future.wait(subFutures);
+      } catch (e, stack) {
+        log.error('_parseDirectory subFutures failed, path: ${directory.path}', e, stack);
+      }
+    }
+
+    return result;
   }
 
   void _initGalleryInfoInMemory(Directory galleryDir, File coverImage, String parentPath) {

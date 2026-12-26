@@ -414,85 +414,40 @@ class EHSpiderParser {
   }
 
   static GalleryMetadata galleryMetadataJson2GalleryMetadata(Headers headers, dynamic data) {
-    Map? body = json.decode(data);
-    if (body == null || body['gmetadata'] is! List || body['gmetadata'].isEmpty) {
+    List? list = _parseGalleryMetadataList(data);
+    if (list == null) {
       throw EHParseException(type: EHParseExceptionType.getMetaDataFailed, message: 'getMetaDataFailed'.tr, shouldPauseAllDownloadTasks: false);
     }
 
-    Map map = (body['gmetadata'] as List).first;
-    List<GalleryTag> tags = (map['tags'] as List).cast<String>().map((str) {
-      List<String> list = str.split(':').toList();
-      String namespace = list.length == 2 ? list[0] : 'temp';
-      String key = list.length == 2 ? list[1] : list[0];
-      return GalleryTag(tagData: TagData(namespace: namespace, key: key));
-    }).toList();
-
-    LinkedHashMap<String, List<GalleryTag>> tagsMap = LinkedHashMap.of(tags.groupListsBy((tag) => tag.tagData.namespace));
-    String? language = tagsMap['language']?.firstWhereOrNull((tag) => tag.tagData.key != 'translated')?.tagData.key;
-
-    return GalleryMetadata(
-      galleryUrl: GalleryUrl(isEH: true, gid: map['gid'], token: map['token']),
-      title: map['title'],
-      japaneseTitle: map['title_jpn'],
-      category: map['category'],
-      cover: GalleryImage(url: map['thumb']),
-      pageCount: int.parse(map['filecount']),
-      rating: double.parse(map['rating']),
-      language: language ?? 'Japanese',
-      uploader: map['uploader'] != '(Disowned)' ? map['uploader'] : null,
-      publishTime: DateTime.fromMillisecondsSinceEpoch(int.parse(map['posted']) * 1000, isUtc: true).toString(),
-      isExpunged: map['expunged'],
-      size: byte2String(map['filesize'].toDouble()),
-      torrentCount: int.parse(map['torrentcount']),
-      tags: tagsMap,
-    );
+    GalleryMetadata? metadata = _parseGalleryMetadata(list.first);
+    if (metadata == null) {
+      throw EHParseException(type: EHParseExceptionType.getMetaDataFailed, message: 'getMetaDataFailed'.tr, shouldPauseAllDownloadTasks: false);
+    }
+    return metadata;
   }
 
   static ({int filesize, int posted}) galleryMetadataJson2FileSizeAndPosted(Headers headers, dynamic data) {
-    Map? body = json.decode(data);
-    if (body == null || body['gmetadata'] is! List || body['gmetadata'].isEmpty) {
+    List? list = _parseGalleryMetadataList(data);
+    if (list == null) {
       throw EHParseException(type: EHParseExceptionType.getMetaDataFailed, message: 'getMetaDataFailed'.tr, shouldPauseAllDownloadTasks: false);
     }
 
-    Map map = (body['gmetadata'] as List).first;
-    return (filesize: map['filesize'] as int, posted: int.parse(map['posted']));
+    dynamic map = list.first;
+    int? filesize = map is Map && map['filesize'] is num ? (map['filesize'] as num).toInt() : null;
+    int? posted = map is Map ? int.tryParse(map['posted']?.toString() ?? '') : null;
+    if (map is! Map || map['error'] != null || filesize == null || posted == null) {
+      throw EHParseException(type: EHParseExceptionType.getMetaDataFailed, message: 'getMetaDataFailed'.tr, shouldPauseAllDownloadTasks: false);
+    }
+    return (filesize: filesize, posted: posted);
   }
 
   static List<GalleryMetadata> galleryMetadataJson2GalleryMetadatas(Headers headers, dynamic data) {
-    Map? body = json.decode(data);
-    if (body == null || body['gmetadata'] is! List || body['gmetadata'].isEmpty) {
+    List? list = _parseGalleryMetadataList(data);
+    if (list == null) {
       throw EHParseException(type: EHParseExceptionType.getMetaDataFailed, message: 'getMetaDataFailed'.tr, shouldPauseAllDownloadTasks: false);
     }
 
-    List list = body['gmetadata'];
-    return list.map<GalleryMetadata>((item) {
-      List<GalleryTag> tags = (item['tags'] as List).cast<String>().map((str) {
-        List<String> list = str.split(':').toList();
-        String namespace = list.length == 2 ? list[0] : 'temp';
-        String key = list.length == 2 ? list[1] : list[0];
-        return GalleryTag(tagData: TagData(namespace: namespace, key: key));
-      }).toList();
-
-      LinkedHashMap<String, List<GalleryTag>> tagsMap = LinkedHashMap.of(tags.groupListsBy((tag) => tag.tagData.namespace));
-      String? language = tagsMap['language']?.firstWhereOrNull((tag) => tag.tagData.key != 'translated')?.tagData.key;
-
-      return GalleryMetadata(
-        galleryUrl: GalleryUrl(isEH: true, gid: item['gid'], token: item['token']),
-        title: item['title'],
-        japaneseTitle: item['title_jpn'],
-        category: item['category'],
-        cover: GalleryImage(url: item['thumb']),
-        pageCount: int.parse(item['filecount']),
-        rating: double.parse(item['rating']),
-        language: language ?? 'Japanese',
-        uploader: item['uploader'] != '(Disowned)' ? item['uploader'] : null,
-        publishTime: DateTime.fromMillisecondsSinceEpoch(int.parse(item['posted']) * 1000, isUtc: true).toString(),
-        isExpunged: item['expunged'],
-        size: byte2String(item['filesize'].toDouble()),
-        torrentCount: int.parse(item['torrentcount']),
-        tags: tagsMap,
-      );
-    }).toList();
+    return list.map(_parseGalleryMetadata).whereType<GalleryMetadata>().toList();
   }
 
   static String? forumPage2UserName(Headers headers, dynamic data) {
@@ -1534,5 +1489,58 @@ class EHSpiderParser {
     /// remove empty data
     int beginIndex = stats.indexWhere((stat) => stat.visits > 0);
     return beginIndex == -1 ? [] : stats.sublist(beginIndex);
+  }
+
+  static List? _parseGalleryMetadataList(dynamic data) {
+    dynamic body = data is String ? json.decode(data) : data;
+    if (body is! Map || body['gmetadata'] is! List || (body['gmetadata'] as List).isEmpty) {
+      return null;
+    }
+    return body['gmetadata'] as List;
+  }
+
+  static GalleryMetadata? _parseGalleryMetadata(dynamic item) {
+    if (item is! Map || item['error'] != null) {
+      return null;
+    }
+
+    final Object? gid = item['gid'];
+    final Object? token = item['token'];
+    final Object? rawTags = item['tags'];
+    if (gid is! int || token is! String || token.isEmpty || rawTags is! List) {
+      return null;
+    }
+
+    List<GalleryTag> tags = rawTags.whereType<String>().map((str) {
+      int separatorIndex = str.indexOf(':');
+      String namespace = separatorIndex > 0 ? str.substring(0, separatorIndex) : 'temp';
+      String key = separatorIndex > 0 ? str.substring(separatorIndex + 1) : str;
+      return GalleryTag(tagData: TagData(namespace: namespace, key: key));
+    }).toList();
+
+    LinkedHashMap<String, List<GalleryTag>> tagsMap = LinkedHashMap.of(tags.groupListsBy((tag) => tag.tagData.namespace));
+    String? language = tagsMap['language']?.firstWhereOrNull((tag) => tag.tagData.key != 'translated')?.tagData.key;
+
+    int? postedSeconds = int.tryParse(item['posted']?.toString() ?? '');
+    String publishTime = postedSeconds != null
+        ? DateTime.fromMillisecondsSinceEpoch(postedSeconds * 1000, isUtc: true).toString()
+        : '';
+
+    return GalleryMetadata(
+      galleryUrl: GalleryUrl(isEH: true, gid: gid, token: token),
+      title: item['title']?.toString() ?? '',
+      japaneseTitle: item['title_jpn']?.toString() ?? '',
+      category: item['category']?.toString() ?? '',
+      cover: GalleryImage(url: item['thumb']?.toString() ?? ''),
+      pageCount: int.tryParse(item['filecount']?.toString() ?? '') ?? 0,
+      rating: double.tryParse(item['rating']?.toString() ?? '') ?? 0,
+      language: language ?? 'Japanese',
+      uploader: item['uploader'] != '(Disowned)' ? item['uploader']?.toString() : null,
+      publishTime: publishTime,
+      isExpunged: item['expunged'] == true,
+      size: byte2String(((item['filesize'] as num?)?.toDouble()) ?? 0),
+      torrentCount: int.tryParse(item['torrentcount']?.toString() ?? '') ?? 0,
+      tags: tagsMap,
+    );
   }
 }

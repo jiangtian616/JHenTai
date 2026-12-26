@@ -46,33 +46,35 @@ class _SettingDownloadPageState extends State<SettingDownloadPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(centerTitle: true, title: Text('downloadSetting'.tr)),
-      body: Obx(
-        () => EHWheelSpeedController(
-          controller: scrollController,
-          child: ListView(
+      body: SafeArea(
+        child: Obx(
+          () => EHWheelSpeedController(
             controller: scrollController,
-            padding: const EdgeInsets.only(top: 16),
-            children: [
-              _buildDownloadPath(),
-              if (!GetPlatform.isIOS) _buildResetDownloadPath(),
-              _buildExtraGalleryScanPath(),
-              if (GetPlatform.isDesktop) _buildSingleImageSavePath(),
-              _buildDownloadOriginalImage(),
-              _buildDefaultGalleryGroup(context),
-              _buildPrioritizeRecentGalleryGroups(),
-              _buildDefaultArchiveGroup(context),
-              _buildArchiveBotSettings(),
-              _buildDownloadConcurrency(),
-              _buildSpeedLimit(context),
-              _buildDownloadAllGalleriesOfSamePriority(),
-              _buildUseJH2UpdateGallery(),
-              _buildArchiveDownloadIsolateCount(),
-              _buildManageArchiveDownloadConcurrency(),
-              _buildDeleteArchiveFileAfterDownload(),
-              _buildRestore(),
-              _buildRestoreTasksAutomatically(),
-            ],
-          ).withListTileTheme(context),
+            child: ListView(
+              controller: scrollController,
+              padding: const EdgeInsets.only(top: 16),
+              children: [
+                _buildDownloadPath(),
+                if (!GetPlatform.isIOS) _buildResetDownloadPath(),
+                _buildExtraGalleryScanPath(),
+                if (GetPlatform.isDesktop) _buildSingleImageSavePath(),
+                _buildDownloadOriginalImage(),
+                _buildDefaultGalleryGroup(context),
+                _buildPrioritizeRecentGalleryGroups(),
+                _buildDefaultArchiveGroup(context),
+                _buildArchiveBotSettings(),
+                _buildDownloadConcurrency(),
+                _buildSpeedLimit(context),
+                _buildDownloadAllGalleriesOfSamePriority(),
+                _buildUseJH2UpdateGallery(),
+                _buildArchiveDownloadIsolateCount(),
+                _buildManageArchiveDownloadConcurrency(),
+                _buildDeleteArchiveFileAfterDownload(),
+                _buildRestore(),
+                _buildRestoreTasksAutomatically(),
+              ],
+            ).withListTileTheme(context),
+          ),
         ),
       ),
     );

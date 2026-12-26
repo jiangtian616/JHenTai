@@ -60,12 +60,12 @@
       },
       "versions": [
         {
-          "version": "8.0.17",
-          "buildVersion": "339",
-          "date": "2026-10-21T15:13:29Z",
-          "localizedDescription": "- 修复解锁归档等操作时出现403的异常问题\\n- 优化阅读页滚动时的手势识别\\n\\n--------------------\\n\\n- Fix the bug that caused a 403 error when unlocking archives and performing other operations.\\n- Optimize gesture recognition when scrolling on the reading page.\\n",
-          "downloadURL": "https://github.com/jiangtian616/JHenTai/releases/download/v8.0.17+339/JHenTai_8.0.17+338.ipa",
-          "size": 13025995
+          "version": "8.0.18",
+          "buildVersion": "348",
+          "date": "2026-12-26T05:09:08Z",
+          "localizedDescription": "- 桌面端支持通过命令行参数（`-g` / `--gallery`）直接启动并打开指定画廊或单图页\n- 样式设置支持横竖屏分别配置不同布局，切换布局时自动保留并迁移已打开页面\n- 阅读页支持已下载画廊、归档及本地画廊在首尾页继续翻页切换到相邻画廊（阅读设置中可选开启）\n- 适配 iPhone Duo 折叠屏布局与安全区，iOS 改用 Xcode 27 构建（最低系统版本提升至 iOS 15.0），优化沉浸阅读状态栏隐藏与详情页显示\n- 平板/桌面端打开阅读设置抽屉时保持沉浸模式，避免系统栏闪烁抖动\n- 隐藏详情页评论列表时保留「查看全部评论」按钮入口\n- 修复桌面端系统代理已关闭时仍误用残留代理地址的问题\n- 修复 Android 外部链接打开画廊时因路由冲突导致详情页异常的问题\n- 修复 Android 系统导航栏蒙层与底部导航栏颜色不一致的问题\n- 修复扫描无法访问的本地画廊子目录（如 Windows 超长路径）导致应用启动卡死的问题\n- 修复下载设置与高级设置页面底部内容被系统导航栏遮挡的问题\n- 修复 EH 设置中重置图片配额失败及加载状态异常的问题\n- 修复启动后自动刷新画廊/归档标签时因单个异常画廊（token 无效或为空）导致整批失败及分页漏刷/重复刷新的问题\n- 修复 H@H 下载、取消归档及以图搜图因请求编码错误导致失败的问题\n\n--------------------\n\n- Support opening a gallery or image page directly via command-line arguments (`-g` / `--gallery`) on desktop\n- Support separate portrait and landscape layouts in style settings, preserving and migrating open pages when switching layouts\n- Support switching to adjacent downloaded galleries, archives, or local galleries by turning past the first/last page in the read page (optional in read settings)\n- Adapt layout and safe areas for iPhone Duo, build iOS with Xcode 27 (raising minimum iOS deployment target to 15.0), and fix immersive reading status bar hiding and details page layout\n- Keep immersive mode active when opening the read setting drawer on tablet/desktop to avoid system bar jitter\n- Keep the \"All Comments\" button accessible on the details page even when hiding the comment list\n- Fix desktop picking up stale system proxy settings when the system proxy is disabled\n- Fix Android deep link routing conflict that broke opening gallery details from external links\n- Fix Android system navigation bar scrim mismatching the bottom navigation bar color\n- Fix app startup hang when scanning inaccessible local gallery subdirectories (e.g. Windows MAX_PATH)\n- Fix bottom content in download and advanced settings being covered by the system navigation bar\n- Fix image quota reset failure and loading indicator state in EH settings\n- Fix batch failures (`type 'Null' is not a subtype of type 'List<dynamic>'`) and pagination skips/duplicates during automatic gallery/archive tag refresh on startup when invalid or empty-token galleries are present\n- Fix H@H download, archive cancellation, and image search failures caused by incorrect request encoding\n",
+          "downloadURL": "https://github.com/jiangtian616/JHenTai/releases/download/v8.0.18%2B348/JHenTai_8.0.18%2B348.ipa",
+          "size": 12906377
         }
       ]
     }

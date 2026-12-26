@@ -38,7 +38,6 @@ class _SettingEHPageState extends State<SettingEHPage> {
   int? resetCost;
 
   LoadingState imageLimitLoadingState = LoadingState.idle;
-  LoadingState resetLimitLoadingState = LoadingState.idle;
 
   String credit = '';
   String gp = '';
@@ -51,7 +50,7 @@ class _SettingEHPageState extends State<SettingEHPage> {
   @override
   void initState() {
     super.initState();
-    fetchDataFromHomePage();
+    _loadImageLimit();
     _loadProfile();
     getAssets();
   }
@@ -176,7 +175,7 @@ class _SettingEHPageState extends State<SettingEHPage> {
 
   Widget _buildImageLimit() {
     return GestureDetector(
-      onLongPress: resetLimit,
+      onLongPress: () => _loadImageLimit(resetLimit: true),
       child: ListTile(
         title: Text('imageLimits'.tr),
         subtitle: LoadingStateIndicator(
@@ -186,7 +185,7 @@ class _SettingEHPageState extends State<SettingEHPage> {
           errorWidgetSameWithIdle: true,
           successWidgetBuilder: () => isDonator ? Text('${'resetCost'.tr} $resetCost GP').fadeIn() : Text('isNotDonator'.tr),
         ),
-        onTap: fetchDataFromHomePage,
+        onTap: _loadImageLimit,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -241,7 +240,7 @@ class _SettingEHPageState extends State<SettingEHPage> {
     );
   }
 
-  Future<void> fetchDataFromHomePage() async {
+  Future<void> _loadImageLimit({bool resetLimit = false}) async {
     if (imageLimitLoadingState == LoadingState.loading) {
       return;
     }
@@ -249,12 +248,32 @@ class _SettingEHPageState extends State<SettingEHPage> {
       return;
     }
 
-    log.debug('Fetch image quota');
-
+    final previousState = imageLimitLoadingState;
     setStateSafely(() {
       imageLimitLoadingState = LoadingState.loading;
     });
 
+    if (resetLimit) {
+      log.debug('Reset image quota');
+      // Resetting costs GP. Only retry the subsequent quota query.
+      try {
+        await ehRequest.requestResetImageLimit();
+      } catch (e) {
+        setStateSafely(() => imageLimitLoadingState = previousState);
+        final message = e is DioException ? e.errorMsg ?? '' : e.toString();
+        log.error('Reset image quota failed', message);
+        if (mounted) {
+          snack('Reset image quota failed'.tr, message, isShort: false);
+        }
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+      getAssets();
+    }
+
+    log.debug('Fetch image quota');
     ({bool isDonator, int? currentConsumption, int? totalLimit, int? resetCost}) result;
     try {
       result = await retry(
@@ -392,40 +411,5 @@ class _SettingEHPageState extends State<SettingEHPage> {
     setStateSafely(() {
       profileLoadingState = LoadingState.success;
     });
-  }
-
-  Future<void> resetLimit() async {
-    if (resetLimitLoadingState == LoadingState.loading) {
-      return;
-    }
-
-    setStateSafely(() {
-      resetLimitLoadingState = LoadingState.loading;
-    });
-
-    try {
-      await ehRequest.requestResetImageLimit();
-    } on DioException catch (e) {
-      log.error('Reset image quota failed', e.errorMsg);
-      snack('Reset image quota failed'.tr, e.errorMsg ?? '', isShort: false);
-      setStateSafely(() {
-        resetLimitLoadingState = LoadingState.error;
-      });
-      return;
-    } on EHSiteException catch (e) {
-      log.error('Reset image quota failed', e.message);
-      snack('Reset image quota failed'.tr, e.message, isShort: false);
-      setStateSafely(() {
-        resetLimitLoadingState = LoadingState.error;
-      });
-      return;
-    }
-
-    setStateSafely(() {
-      resetLimitLoadingState = LoadingState.success;
-    });
-
-    fetchDataFromHomePage();
-    getAssets();
   }
 }

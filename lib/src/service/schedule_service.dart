@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:extended_image/extended_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/get_navigation.dart';
@@ -99,65 +100,117 @@ class ScheduleService with JHLifeCircleBeanErrorCatch implements JHLifeCircleBea
     });
   }
 
-  Future<void> refreshGalleryTags() async {
-    int pageNo = 1;
-    List<GalleryDownloadedData> galleries = await GalleryDao.selectGalleriesForTagRefresh(pageNo, 25);
-    while (galleries.isNotEmpty) {
-      try {
-        List<GalleryMetadata> metadatas = await ehRequest.requestGalleryMetadatas<List<GalleryMetadata>>(
-          list: galleries.map((a) => (gid: a.gid, token: a.token)).toList(),
-          parser: EHSpiderParser.galleryMetadataJson2GalleryMetadatas,
-        );
+  static const int _tagRefreshBatchSize = 25;
 
-        await GalleryDao.batchUpdateGallery(
+  Future<void> refreshGalleryTags() async {
+    String refreshStartTime = DateTime.now().toString();
+    await refreshTagsPaginated(
+      label: 'refreshGalleryTags',
+      batchSize: _tagRefreshBatchSize,
+      fetchPage: (int offset, int limit) => GalleryDao.selectGalleriesForTagRefresh(
+        limit,
+        refreshBefore: refreshStartTime,
+        offset: offset,
+      ).then((galleries) => galleries.map((g) => (gid: g.gid, token: g.token)).toList()),
+      fetchMetadatas: (batch) => ehRequest.requestGalleryMetadatas<List<GalleryMetadata>>(
+        list: batch,
+        parser: EHSpiderParser.galleryMetadataJson2GalleryMetadatas,
+      ),
+      updateMetadatas: (metadatas) {
+        String now = DateTime.now().toString();
+        String refreshTime = now.compareTo(refreshStartTime) < 0 ? refreshStartTime : now;
+        return GalleryDao.batchUpdateGallery(
           metadatas
               .map(
                 (m) => GalleryDownloadedCompanion(
                   gid: Value(m.galleryUrl.gid),
                   tags: Value(tagMap2TagString(m.tags)),
-                  tagRefreshTime: Value(DateTime.now().toString()),
+                  tagRefreshTime: Value(refreshTime),
                 ),
               )
               .toList(),
         );
-        log.trace('refreshGalleryTags success, pageNo: $pageNo, archives: ${galleries.map((a) => a.gid).toList()}');
-      } catch (e) {
-        log.warning('refreshGalleryTags error, galleries: ${galleries.map((a) => (gid: a.gid, token: a.token)).toList()}', e, true);
-      }
-
-      pageNo++;
-      galleries = await GalleryDao.selectGalleriesForTagRefresh(pageNo, 25);
-    }
+      },
+    );
   }
 
   Future<void> refreshArchiveTags() async {
-    int pageNo = 1;
-    List<ArchiveDownloadedData> archives = await ArchiveDao.selectArchivesForTagRefresh(pageNo, 25);
-    while (archives.isNotEmpty) {
-      try {
-        List<GalleryMetadata> metadatas = await ehRequest.requestGalleryMetadatas<List<GalleryMetadata>>(
-          list: archives.map((a) => (gid: a.gid, token: a.token)).toList(),
-          parser: EHSpiderParser.galleryMetadataJson2GalleryMetadatas,
-        );
-
-        await ArchiveDao.batchUpdateArchive(
+    String refreshStartTime = DateTime.now().toString();
+    await refreshTagsPaginated(
+      label: 'refreshArchiveTags',
+      batchSize: _tagRefreshBatchSize,
+      fetchPage: (int offset, int limit) => ArchiveDao.selectArchivesForTagRefresh(
+        limit,
+        refreshBefore: refreshStartTime,
+        offset: offset,
+      ).then((archives) => archives.map((a) => (gid: a.gid, token: a.token)).toList()),
+      fetchMetadatas: (batch) => ehRequest.requestGalleryMetadatas<List<GalleryMetadata>>(
+        list: batch,
+        parser: EHSpiderParser.galleryMetadataJson2GalleryMetadatas,
+      ),
+      updateMetadatas: (metadatas) {
+        String now = DateTime.now().toString();
+        String refreshTime = now.compareTo(refreshStartTime) < 0 ? refreshStartTime : now;
+        return ArchiveDao.batchUpdateArchive(
           metadatas
               .map(
                 (m) => ArchiveDownloadedCompanion(
                   gid: Value(m.galleryUrl.gid),
                   tags: Value(tagMap2TagString(m.tags)),
-                  tagRefreshTime: Value(DateTime.now().toString()),
+                  tagRefreshTime: Value(refreshTime),
                 ),
               )
               .toList(),
         );
-        log.trace('refreshArchiveTags success, pageNo: $pageNo, archives: ${archives.map((a) => a.gid).toList()}');
-      } catch (e) {
-        log.warning('refreshArchiveTags error, archives: ${archives.map((a) => a.gid).toList()}', e, true);
+      },
+    );
+  }
+
+  @visibleForTesting
+  Future<void> refreshTagsPaginated({
+    required String label,
+    int batchSize = _tagRefreshBatchSize,
+    required Future<List<({int gid, String token})>> Function(int offset, int limit) fetchPage,
+    required Future<List<GalleryMetadata>> Function(List<({int gid, String token})> batch) fetchMetadatas,
+    required Future<void> Function(List<GalleryMetadata> metadatas) updateMetadatas,
+  }) async {
+    int pageNo = 1;
+    int offset = 0;
+    List<({int gid, String token})> page = await fetchPage(offset, batchSize);
+    while (page.isNotEmpty) {
+      List<({int gid, String token})> validBatch = page.where((t) => t.token.trim().isNotEmpty).toList();
+      int emptyTokenCount = page.length - validBatch.length;
+      if (emptyTokenCount > 0) {
+        log.debug('$label skipped $emptyTokenCount items with empty token, pageNo: $pageNo');
+      }
+
+      if (validBatch.isEmpty) {
+        offset += page.length;
+      } else {
+        try {
+          List<GalleryMetadata> metadatas = await fetchMetadatas(validBatch);
+          Set<int> updatedGids = {};
+          if (metadatas.isNotEmpty) {
+            await updateMetadatas(metadatas);
+            updatedGids = metadatas.map((m) => m.galleryUrl.gid).toSet();
+            log.trace('$label success, pageNo: $pageNo, gids: ${metadatas.map((m) => m.galleryUrl.gid).toList()}');
+          }
+
+          List<({int gid, String token})> skippedTargets = validBatch.where((t) => !updatedGids.contains(t.gid)).toList();
+          if (skippedTargets.isNotEmpty) {
+            log.warning('$label skipped invalid items, pageNo: $pageNo, items: $skippedTargets');
+          }
+
+          /// Only un-updated rows remain in the query working set, so advance offset by them.
+          offset += emptyTokenCount + skippedTargets.length;
+        } catch (e) {
+          log.warning('$label error, pageNo: $pageNo, items: $validBatch', e, true);
+          offset += page.length;
+        }
       }
 
       pageNo++;
-      archives = await ArchiveDao.selectArchivesForTagRefresh(pageNo, 25);
+      page = await fetchPage(offset, batchSize);
     }
   }
 

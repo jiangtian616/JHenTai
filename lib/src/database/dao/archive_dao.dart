@@ -7,10 +7,20 @@ class ArchiveDao {
     return (appDb.select(appDb.archiveDownloaded)..orderBy([(archive) => OrderingTerm(expression: archive.sortOrder)])).get();
   }
 
-  static Future<List<ArchiveDownloadedData>> selectArchivesForTagRefresh(int pageNo, int pageSize) {
+  static Future<List<ArchiveDownloadedData>> selectArchivesForTagRefresh(
+    int pageSize, {
+    required String refreshBefore,
+    int offset = 0,
+  }) {
     return (appDb.select(appDb.archiveDownloaded)
-          ..orderBy([(archive) => OrderingTerm(expression: archive.tagRefreshTime)])
-          ..limit(pageSize, offset: (pageNo - 1) * pageSize))
+          ..where((archive) =>
+              (archive.tagRefreshTime.isNull() | archive.tagRefreshTime.isSmallerThanValue(refreshBefore)) &
+              archive.token.equals('').not())
+          ..orderBy([
+            (archive) => OrderingTerm(expression: archive.tagRefreshTime),
+            (archive) => OrderingTerm(expression: archive.gid),
+          ])
+          ..limit(pageSize, offset: offset))
         .get();
   }
 
