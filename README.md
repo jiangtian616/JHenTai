@@ -43,7 +43,7 @@ Install for Android: download .apk according to your device architecture and ins
 - armeabiv-v7a：Suitable for Android phones with 7th generation ARM processor
 - x86_64：rare
 
-Install for iOS: download .ipa, then use [AltStore](https://altstore.io) or SideLoadly to sign.
+Install for iOS: download .ipa, then use [AltStore](https://altstore.io), SideLoadly, or [BeamIPA](https://beamipa.app/install?repo=jiangtian616/JHenTai) (1-click desktop install on macOS & Windows) to sign.
 
 - You can get easier installation and updates by adding [AltStore Repo](https://intradeus.github.io/http-protocol-redirector?r=altstore://source?url=https://raw.githubusercontent.com/jiangtian616/JHenTai/refs/heads/master/altsource/AltSource.json)
 
@@ -76,7 +76,7 @@ sudo dnf install -y jhentai
 
 Update for Android: download .apk according to your device architecture and install.
 
-Update for iOS: download .ipa, then use [AltStore](https://altstore.io) or SideLoadly to sign.
+Update for iOS: download .ipa, then use [AltStore](https://altstore.io), SideLoadly, or [BeamIPA](https://beamipa.app/install?repo=jiangtian616/JHenTai) (macOS & Windows) to sign.
 
 Update for Windows: Delete old unpacked directory directly, then download latest Windows_xxx.zip, unpack it.
 
